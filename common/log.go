@@ -119,7 +119,13 @@ func SaveLog() {
 			os.Stdout.Sync() // 强制刷出控制台缓冲，防止 Windows cmd 卡住
 		}
 		if IsSave {
-			WriteFile(*result, Outputfile)
+			// -o 输出 .html/.htm 时走结构化 HTML 报告（分类收集 + 周期整文件
+			// 落盘），其余扩展名保持原样逐行追加写，行为不变。
+			if IsHtmlOutput() {
+				HtmlAdd(*result)
+			} else {
+				WriteFile(*result, Outputfile)
+			}
 		}
 		// 写盘完成后再-1: 保证 logPending==0 时该条结果确实已落盘
 		atomic.AddInt64(&logPending, -1)

@@ -42,7 +42,7 @@ func smb2Brute(info *common.HostInfo) (tmperr error) {
 			}
 			continue
 		}
-		for _, pass := range common.Passwords {
+		for _, pass := range common.PassDict("smb") {
 			pass = strings.Replace(pass, "{user}", user, -1)
 			combos = append(combos, smb2Combo{user, pass})
 		}

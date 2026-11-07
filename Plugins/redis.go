@@ -40,7 +40,7 @@ func RedisScan(info *common.HostInfo) (tmperr error) {
 	// -br 1 时仅一个 worker 顺序消费, 顺序/日志/成功即停/预算与原串行完全一致。
 	type combo struct{ user, pass string }
 	var combos []combo
-	for _, pass := range common.Passwords {
+	for _, pass := range common.PassDict("redis") {
 		pass = strings.Replace(pass, "{user}", "redis", -1)
 		combos = append(combos, combo{"redis", pass})
 	}

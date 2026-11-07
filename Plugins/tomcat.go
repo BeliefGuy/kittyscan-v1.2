@@ -18,7 +18,7 @@ func TomcatScan(info *common.HostInfo) (tmperr error) {
 	type combo struct{ user, pass string }
 	var combos []combo
 	for _, user := range common.Userdict["tomcat"] {
-		for _, pass := range common.Passwords {
+		for _, pass := range common.PassDict("tomcat") {
 			pass = strings.Replace(pass, "{user}", user, -1)
 			combos = append(combos, combo{user, pass})
 		}

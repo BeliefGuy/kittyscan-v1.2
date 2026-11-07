@@ -149,7 +149,7 @@ func WinrmBruteForce(info *common.HostInfo) (tmperr error) {
 		return nil
 	}
 	users := common.Userdict["winrm"]
-	passes := common.Passwords
+	passes := common.PassDict("winrm")
 
 	// 抗误报 canary：先用随机不存在的账号走一遍完整三段握手。若服务端对无效凭据
 	// 也返回 200，说明该端点并未真正校验 NTLM，此时放弃爆破——绝不把“不校验”

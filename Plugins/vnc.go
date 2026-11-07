@@ -20,7 +20,7 @@ func VncScan(info *common.HostInfo) (tmperr error) {
 	// 预组装密码组合，顺序与原 for 循环一致。
 	type vncCombo struct{ pass string }
 	var combos []vncCombo
-	for _, pass := range common.Passwords {
+	for _, pass := range common.PassDict("vnc") {
 		pass = strings.Replace(pass, "{user}", "vnc", -1)
 		combos = append(combos, vncCombo{pass})
 	}

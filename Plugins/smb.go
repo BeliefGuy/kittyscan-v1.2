@@ -20,6 +20,9 @@ import (
 // CheckErrs(致命错误)快速终止, 不会白跑全字典。日志格式按后端保持原样
 // (smb1→[-] smb/[vul] SMB, smb2→[-] smb2/[vul] SMB2), 下游解析不受影响。
 func SmbScan(info *common.HostInfo) (tmperr error) {
+	// SMB 空会话共享枚举属于"未授权检测"而非口令爆破（语义对齐 ftp.go 的匿名检测），
+	// -nobr（仅做漏洞检测）时也必须执行，所以放在 IsBrute 判断之前。
+	SmbNullEnum(info)
 	if common.IsBrute {
 		return nil
 	}
@@ -49,7 +52,7 @@ func smb1Brute(info *common.HostInfo) (tmperr error) {
 	type smbCombo struct{ user, pass string }
 	var combos []smbCombo
 	for _, user := range common.Userdict["smb"] {
-		for _, pass := range common.Passwords {
+		for _, pass := range common.PassDict("smb") {
 			pass = strings.Replace(pass, "{user}", user, -1)
 			combos = append(combos, smbCombo{user, pass})
 		}

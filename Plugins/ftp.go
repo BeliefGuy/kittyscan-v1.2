@@ -36,7 +36,7 @@ func FtpScan(info *common.HostInfo) (tmperr error) {
 	type ftpCombo struct{ user, pass string }
 	var combos []ftpCombo
 	for _, user := range common.Userdict["ftp"] {
-		for _, pass := range common.Passwords {
+		for _, pass := range common.PassDict("ftp") {
 			pass = strings.Replace(pass, "{user}", user, -1)
 			combos = append(combos, ftpCombo{user, pass})
 		}

@@ -21,7 +21,7 @@ func PostgresScan(info *common.HostInfo) (tmperr error) {
 	type combo struct{ user, pass string }
 	var combos []combo
 	for _, user := range common.Userdict["postgresql"] {
-		for _, pass := range common.Passwords {
+		for _, pass := range common.PassDict("postgresql") {
 			pass = strings.Replace(pass, "{user}", string(user), -1)
 			combos = append(combos, combo{user, pass})
 		}

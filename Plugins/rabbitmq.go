@@ -21,7 +21,7 @@ func RabbitmqScan(info *common.HostInfo) (tmperr error) {
 	starttime := time.Now().Unix()
 	judge := common.ErrJudge{} // 连续超时判定: 超时3次才停, 致命错误立即停(2026-09-29)
 	for _, user := range common.Userdict["rabbitmq"] {
-		for _, pass := range common.Passwords {
+		for _, pass := range common.PassDict("rabbitmq") {
 			pass = strings.Replace(pass, "{user}", user, -1)
 			flag, err := RabbitmqConn(info, user, pass)
 			if flag && err == nil {

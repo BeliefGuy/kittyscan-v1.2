@@ -47,7 +47,7 @@ func WmiExec(info *common.HostInfo) (tmperr error) {
 			}
 			continue
 		}
-		for _, pass := range common.Passwords {
+		for _, pass := range common.PassDict("wmiexec") {
 			pass = strings.Replace(pass, "{user}", user, -1)
 			combos = append(combos, wmiCombo{user, pass})
 		}

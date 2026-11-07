@@ -1,0 +1,23 @@
+name: poc-yaml-consul-kv-unauth
+rules:
+  - method: GET
+    path: /v1/kv/?recurse
+    expression: |
+      response.status == 200 && response.content_type.contains("json") && response.body.bcontains(b"\"CreateIndex\"") && response.body.bcontains(b"\"Key\"")
+detail:
+  author: L4xy
+  description: |
+    HashiCorp Consul KV 存储未授权读取
+    影响范围：暴露在 8500 等端口、未启用 ACL 的 Consul HTTP API
+    漏洞类型：未授权访问（CWE-306）
+    KV 里常放数据库口令、服务 Token、云凭证与配置项，未授权读取等同于凭据泄露；
+    配合写接口还可篡改服务配置。
+    判定依据来自 Consul 官方 API 文档（GET /v1/kv/:key，?recurse 返回完整条目数组，
+    每条含 Key/Value/CreateIndex/ModifyIndex 等字段）：要求响应为 JSON 且同时出现
+    CreateIndex 与 Key 两个 Consul KV 特有字段，普通 JSON 数组/接口不会同时具备，避免误报。
+    注意：空 KV 存储会返回 404（No key matches），属正常，不报。
+    与本库 consul-health-unauth（服务目录读取）、consul-service-rce（script check RCE）互补。
+  links:
+    - https://developer.hashicorp.com/consul/api-docs/kv
+    - https://developer.hashicorp.com/consul/api-docs/health
+  tags: consul,hashicorp,kv,unauth,info-leak

@@ -23,7 +23,7 @@ func Flag(Info *HostInfo) {
 	Banner()
 	flag.StringVar(&Info.Host, "h", "", "扫描目标IP/域名/CIDR，例如: -h 192.168.1.1 或 -h 192.168.1.0/24 或 -h 192.168.1.1,192.168.1.2")
 	flag.StringVar(&NoHosts, "hn", "", "排除指定主机不扫描，例如: -hn 192.168.1.1/24")
-	flag.StringVar(&Ports, "p", DefaultPorts, "指定扫描端口（默认143个常用端口），例如: -p 22 或 -p 1-65535 或 -p 22,80,3306")
+	flag.StringVar(&Ports, "p", DefaultPorts, "指定扫描端口（默认186个常用端口，与Web端口合并全扫352个），例如: -p 22 或 -p 1-65535 或 -p 22,80,3306")
 	flag.StringVar(&PortAdd, "pa", "", "追加端口到默认列表，例如: -pa 3389")
 	flag.StringVar(&NoPorts, "pn", "", "排除指定端口，例如: -pn 445")
 	flag.StringVar(&Scantype, "m", "all", "指定扫描类型，例如: -m ssh 或 -m redis 或 -m all")
@@ -43,7 +43,7 @@ func Flag(Info *HostInfo) {
 	flag.StringVar(&Path, "path", "", "Fcgi/SMB远程文件路径，例如: -path /www/wwwroot/index.php")
 	flag.StringVar(&RedisFile, "rf", "", "Redis写入SSH公钥文件，例如: -rf id_rsa.pub")
 	flag.StringVar(&RedisShell, "rs", "", "Redis写入计划任务反弹Shell，例如: -rs 192.168.1.1:6666")
-	flag.StringVar(&Outputfile, "o", "output.txt", "输出文件名，例如: -o output.txt")
+	flag.StringVar(&Outputfile, "o", "output.txt", "输出文件名，.html/.htm 输出结构化HTML报告，例如: -o output.txt 或 -o report.html")
 	flag.StringVar(&PocPath, "pocpath", "", "自定义POC目录，例如: -pocpath /path/to/pocs")
 	flag.StringVar(&Pocinfo.PocName, "pocname", "", "按名称筛选POC，例如: -pocname weblogic")
 	flag.StringVar(&Proxy, "proxy", "", "设置代理：http://仅HTTP(Web/POC)出口，socks5://全局代理(TCP+Web)，例如: -proxy http://127.0.0.1:8080")
@@ -119,7 +119,7 @@ func FlagEn(Info *HostInfo) {
 	flag.StringVar(&Path, "path", "", "fcgi、smb remote file path, e.g.: -path /www/wwwroot/index.php")
 	flag.StringVar(&RedisFile, "rf", "", "redis file to write sshkey file, e.g.: -rf id_rsa.pub")
 	flag.StringVar(&RedisShell, "rs", "", "redis shell to write cron file, e.g.: -rs 192.168.1.1:6666")
-	flag.StringVar(&Outputfile, "o", "output.txt", "Outputfile, e.g.: -o output.txt")
+	flag.StringVar(&Outputfile, "o", "output.txt", "Output file; .html/.htm writes a structured HTML report, e.g.: -o output.txt or -o report.html")
 	flag.StringVar(&PocPath, "pocpath", "", "poc file path, e.g.: -pocpath /path/to/pocs")
 	flag.StringVar(&Pocinfo.PocName, "pocname", "", "use the pocs these contain pocname, e.g.: -pocname weblogic")
 	flag.StringVar(&Proxy, "proxy", "", "set proxy: http:// for web/poc only, socks5:// for global (tcp+web), e.g.: -proxy http://127.0.0.1:8080")
@@ -191,7 +191,7 @@ func ShowHelp() {
   -ping        使用Ping替代ICMP探测存活
 
 端口:
-  -p  string   指定扫描端口（默认143个常用端口）
+  -p  string   指定扫描端口（默认186个常用端口，与Web端口合并全扫352个）
                 例: -p 22
                 例: -p 1-65535
                 例: -p 22,80,3306
@@ -310,6 +310,9 @@ Web扫描:
 输出控制:
   -o  string    输出文件（默认 output.txt）
                 例: -o output.txt
+                例: -o report.html   输出结构化 HTML 报告
+                    端口/存活/Web指纹/漏洞 分区展示，
+                    分页渲染 + 懒加载，大结果不卡；该文件每次运行整体重写
   -no           不保存结果到文件
   -json         JSON格式输出
   -silent       静默模式
@@ -349,7 +352,7 @@ Live Check:
   -ping        Use ping instead of ICMP for alive detection
 
 Ports:
-  -p  string   Ports to scan (default: 143 common ports)
+  -p  string   Ports to scan (default: 186 common ports, 352 with web ports merged)
                 e.g.: -p 22
                 e.g.: -p 1-65535
                 e.g.: -p 22,80,3306
@@ -462,6 +465,10 @@ Performance:
 Output:
   -o  string    Output file (default: output.txt)
                 e.g.: -o output.txt
+                e.g.: -o report.html   structured HTML report
+                    separate sections for ports / alive hosts /
+                    web fingerprints / vulns, paged + lazy rendering
+                    (large results stay fast); file is rewritten each run
   -no           Do not save to file
   -json         JSON format output
   -silent       Silent mode

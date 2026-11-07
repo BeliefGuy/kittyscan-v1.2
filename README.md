@@ -15,7 +15,7 @@
 
 kittyscan 在 fscan 1.8.4 的基础上，沿五个方向持续改进：
 
-- **覆盖更广**：服务插件 24 → 41，POC 386 → 688，默认端口 21 → 143，密码字典、爆破服务同步扩充；v1.3 起 Web 指纹规则 206 → 7,611 条（含品牌家族合并组与长尾小众产品，仅识别不收敛）；
+- **覆盖更广**：服务插件 24 → 41，POC 386 → 688 → **701**，默认端口 21 → 143 → **186**（与 Web 端口合并全扫 **352**），密码字典 70 → 100+ → **184**、SNMP community 17 → **35**，爆破服务同步扩充；v1.3 起 Web 指纹规则 206 → 7,611 条（含品牌家族合并组与长尾小众产品，仅识别不收敛）；
 - **判定更准**：按 nuclei 模板收紧指纹规则与 POC 误报（复活 3 条失效规则、剔除只判 `status=200` 的高误报 POC），POC 引擎的响应头键、GBK 编码、超时等判定细节逐项修正；
 - **跑得更稳**：数据库爆破无超时挂死、RDP 爆破死锁、727 个并发 DATA RACE、Redis RESP 解析错位等稳定性问题全部修复，并通过 `-race`、真实环境、靶机三类验证；
 - **识别驱动（v1.3 核心）**：新增服务识别层 —— 端口开放后先做 banner/协议/TLS 探测，输出 `[port] ip:port(服务)` 并**精准派发**对应爆破/未授权插件，识别失败回退 WebTitle + 端口表双轨兜底；公网 Quake 14 服务非标端口实测，活特征口径识别率 90%~100%。
@@ -141,7 +141,13 @@ kittyscan 在 fscan 1.8.4 的基础上，沿五个方向持续改进：
   - `-proxy socks5://...` → 全局代理，所有 TCP 拨号与 Web/POC 请求均走代理（自动跳过 ICMP 探测）；
   - 支持 `host:port`、纯端口、`-proxy 1`（Burp）、`-proxy 2`（SOCKS5）等快捷写法；**原 `-socks5` 已并入本参数，老脚本需改写为 `-proxy socks5://...`**
 - **输出增强**：`[port]/[web]/[info]/[vul]` 标签化彩色输出；POC 命中输出完整请求、Match 表达式与 Response 片段
-- **端口 / 字典 / POC 扩展**：默认端口 21 → 143；密码字典 70 → 100+（年份变体、键盘序列、服务默认口令等）+ 9 个新服务的账号字典；POC 386 → 688（含 Spring Actuator、VMware、Nacos、国产 OA/CMS 等），入库前按误报审查剔除 11 个只判 `status=200` 的高误报 POC
+- **内网未授权枚举（v1.4，2026-11-07）**：
+  - **LDAP 匿名可读检测**（`Plugins/ldap.go` `LdapAnonEnum`，`LdapScan` 顶部调用，`-nobr` 也执行）：匿名 simple bind → RootDSE 取 `namingContexts`（**只用来定搜索 base，绝不因此告警**——AD/OpenLDAP 默认允许匿名读 RootDSE 属正常配置）→ 在 base 上 subtree 搜索 `(objectClass=user)`/`(objectClass=person)`，**只有真翻出 ≥1 条条目才报** `[vul] LDAP ... anonymous bind 可匿名读取用户条目`；5000/389/636（636 走 TLS）全覆盖，BER 编解码手写并按 RFC 4511 校验，解析异常一律静默、不 panic
+  - **SMB 空会话共享枚举**（新文件 `Plugins/smbnull.go`，`SmbScan` 顶部调用，`-nobr` 也执行）：go-smb2 用空用户 + guest 两种无凭据身份各建一次会话，`ListSharenames()`（IPC$→srvsvc→NetShareEnum）**真列出共享名才报** `[vul] SMB ... null session 可枚举共享`；拨号失败/空会话被禁/枚举失败/0 条一律静默（服务端加固关闭空会话是正常配置，不刷噪音），连接与会话全部 `defer` 关闭并设绝对 deadline
+  - 与既有能力互补：FTP 匿名、Redis/ES/MongoDB/Memcached/Kafka/Zookeeper/RabbitMQ/ActiveMQ/RTSP/Rsync/SVN 未授权检测保持不变
+- **结构化 HTML 报告（v1.4，`-o report.html`）**：输出文件名以 `.html`/`.htm` 结尾时自动改走 HTML 报告——**漏洞 / Web 指纹 / 端口 / 存活主机 / 其他输出** 各自独立分区（顶部导航带计数），区内自带搜索过滤、分页与"复制本区"；大结果不卡的四条措施：数据仅以 JSON 内嵌（初始 DOM 极小）、分区首次展开才渲染、**每区固定 200 条/页**、POC 请求响应长文本默认折叠；扫描期间每 3 秒整文件原子替换（先写 `.tmp` 再 rename，任何时刻打开都完整，页面显示"扫描进行中"），结束或 Ctrl+C 收尾置 `done=1`；`-json` 与 `.html` 同时给出时 `.html` 优先，其余扩展名（`.txt` 等）逐行追加写行为完全不变
+- **内网弹药 POC 扩充（2026-11-07，690 → 701，+11）**：Log4Shell `CVE-2021-44228`（1 个参数点 + 18 个请求头注入，纯反连判定）、Spring4Shell `CVE-2022-22965`、WebLogic `CVE-2020-14882`（控制台双编码穿越 + `FileSystemXmlApplicationContext` 反连，且要求响应头含 `ADMINCONSOLESESSION`，双条件 AND）、Struts2 `S2-057 CVE-2018-11776`（执行 `/etc/passwd` 回显 `root:*:0:0:` + 200）、Docker Remote API 2375 未授权、Kubelet 10250 `/pods` 与 apiserver `/api/v1/pods` 未授权、HDFS NameNode `/jmx` 未授权、Prometheus `/api/v1/targets` 未授权、Consul `/v1/health/service/consul` 与 `/v1/kv/?recurse` 未授权、Yarn `new-application` 未授权（by-design RCE）。**每条都先抓到真实来源再落库**（nuclei-templates raw / 官方 API 文档 / Apache 源码注释 / vulhub），判定一律含组件特有字段，11 个全部经假服务端正向验证或实测 payload 发出；反连型 3 个依赖出网，隔离内网加 `-nodns` 会被直接跳过（`check.go` `skip_nodns`），不空等不外联
+- **端口 / 字典 / POC 扩展**：默认端口 21 → 143 → 186（2026-11-07 内网弹药扩容，新增 43 个此前两个端口表都没有的内网高频端口：域控 GC 3268/3269、K8s 2376/2380/4194/10255/10256、监控 5601/9600/9700/3001、大数据 50070/9870/16010-16030/4040/5984/9042、邮件 25/1025/1352/1883、共享 3260/548/631/515、工控 102/502/2404/44818/47808/1962/10242、安防 34567/37777/37778/6036、VPN 1194/10443、DB2 50000；与 Web 端口合并全扫 352）；密码字典 70 → 100+ → 184（年份变体、键盘序列、服务默认口令等）+ 9 个新服务的账号字典 + **16 个服务专属口令**（Oracle `change_on_install/manager`、ES `changeme`、Tomcat `s3cret/role1`、Redis `foobared`、WebLogic `welcome1` 等）+ **`ServicePassLimit` 分层限量**（24 处爆破循环统一改走 `common.PassDict(服务)`：专属口令在前、全局在后、按服务截断——扩字典但不放大爆破量；`-pwda` 追加的口令前置，永不被截断）+ SNMP community 17 → 35（补 huawei/h3c/ruijie/sangfor/zte/nms/snmpd/gateway/cctv 等厂商默认）；POC 386 → 688 → 701（含 Spring Actuator、VMware、Nacos、国产 OA/CMS 等），入库前按误报审查剔除 11 个只判 `status=200` 的高误报 POC
 - **时间盲注支持**：POC 规则 `response.duration >= 秒数`
 - **POC 字段扩展**：支持 `response.raw_header`（原始响应头）与 `output` 变量提取，供 POC 做更细匹配与二次请求取值
 - **POC 规则短路字段**：`stop_if_match`（本条命中即停并判定本组命中，OR 型"找到就收工"）/ `stop_if_mismatch`（本条不命中即停，与顺序 AND 链默认行为一致），语义对齐 afrog/xray
@@ -260,7 +266,7 @@ python build.py
   -ping        使用Ping替代ICMP探测存活
 
 端口:
-  -p  string   指定扫描端口（默认143个常用端口）
+  -p  string   指定扫描端口（默认186个常用端口，与Web端口合并全扫352个）
                 例: -p 22
                 例: -p 1-65535
                 例: -p 22,80,3306

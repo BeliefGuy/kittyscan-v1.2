@@ -35,7 +35,7 @@ func SshScan(info *common.HostInfo) (tmperr error) {
 		}
 	} else {
 		for _, user := range common.Userdict["ssh"] {
-			for _, pass := range common.Passwords {
+			for _, pass := range common.PassDict("ssh") {
 				pass = strings.Replace(pass, "{user}", user, -1)
 				combos = append(combos, sshCombo{user, pass})
 			}

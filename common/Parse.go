@@ -248,13 +248,44 @@ func ParseInput(Info *HostInfo) {
 	// 这里在扫描开始前只打开一次确认可创建/可追加, 失败立即明确报错并
 	// 以退出码 1 终止。-no(TmpSave) 已在上方把 IsSave 置 false、不写文件,
 	// 因此条件为 IsSave 时预检自然跳过, 不会因 -no 误报。
+	// .html/.htm 输出走另一分支(整文件重写, 见 htmlio.go)。
 	if IsSave {
-		f, err := os.OpenFile(Outputfile, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0666)
-		if err != nil {
-			fmt.Printf("[-] Open output file %q error, %v\n", Outputfile, err)
-			os.Exit(1)
+		if IsHtmlOutput() {
+			// HTML 报告是"整文件重写 + 原子替换"，不是追加写，预检按可截断
+			// 打开确认目标可创建/可覆盖（与 txt 的 O_APPEND 语义区分开）。
+			f, err := os.OpenFile(Outputfile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0666)
+			if err != nil {
+				fmt.Printf("[-] Open output file %q error, %v\n", Outputfile, err)
+				os.Exit(1)
+			}
+			f.Close()
+			// .html 与 -json 同时给出时 .html 优先（结构化报告本身内嵌 JSON 数据）
+			if JsonOutput {
+				JsonOutput = false
+				fmt.Println("[*] -o 输出为 .html，按结构化 HTML 报告输出（-json 已忽略）")
+			}
+			target := Info.Host
+			if target == "" {
+				target = URL
+			}
+			if target == "" && HostFile != "" {
+				target = "IP文件: " + HostFile
+			}
+			if target == "" && UrlFile != "" {
+				target = "URL文件: " + UrlFile
+			}
+			if target == "" {
+				target = "-"
+			}
+			StartHtmlReport(target)
+		} else {
+			f, err := os.OpenFile(Outputfile, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0666)
+			if err != nil {
+				fmt.Printf("[-] Open output file %q error, %v\n", Outputfile, err)
+				os.Exit(1)
+			}
+			f.Close()
 		}
-		f.Close()
 	}
 
 	if Ports == DefaultPorts {
@@ -291,7 +322,9 @@ func ParseInput(Info *HostInfo) {
 				pass = append(pass, p)
 			}
 		}
-		Passwords = append(Passwords, pass...)
+		// 2026-11-07: 改为"前置"追加——PassDict 会按 ServicePassLimit 截断全局口令,
+		// 用户显式指定的口令必须排在最前才不会被截掉(全量场景下顺序不影响结果)。
+		Passwords = append(pass, Passwords...)
 		Passwords = RemoveDuplicate(Passwords)
 	}
 	// 代理统一入口 -proxy(原 -socks5 已并入本参数, 按协议区分作用域):

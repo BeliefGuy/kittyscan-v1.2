@@ -57,6 +57,9 @@ func main() {
 		if !common.DrainLogs(8*time.Second) && !common.Silent {
 			fmt.Println("[-] 等待落盘超时，强制退出（部分在途结果可能未写出）")
 		}
+		// -o 输出 .html 时结果是攒在内存里整文件落盘的，中断也必须收尾一次，
+		// 否则报告停在上一个周期的快照（无数据时为空骨架）。
+		common.FlushHtmlReport()
 		if !common.Silent {
 			fmt.Printf("已完成 %v/%v\n",
 				atomic.LoadInt64(&common.End), atomic.LoadInt64(&common.Num))
@@ -65,6 +68,8 @@ func main() {
 	}()
 
 	Plugins.Scan(Info)
+	// -o 输出 .html 的最终落盘（done=1 收尾标记），非 HTML 输出时是空操作
+	common.FlushHtmlReport()
 	if !common.Silent {
 		fmt.Printf("[*] 扫描结束,耗时: %s\n", time.Since(start))
 	}

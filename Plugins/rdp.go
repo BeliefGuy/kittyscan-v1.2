@@ -55,7 +55,7 @@ func RdpScan(info *common.HostInfo) (tmperr error) {
 	}
 
 	for _, user := range common.Userdict["rdp"] {
-		for _, pass := range common.Passwords {
+		for _, pass := range common.PassDict("rdp") {
 			pass = strings.Replace(pass, "{user}", user, -1)
 			brlist <- Brutelist{user, pass}
 		}

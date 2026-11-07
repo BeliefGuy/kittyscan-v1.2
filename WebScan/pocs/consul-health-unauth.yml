@@ -1,0 +1,21 @@
+name: poc-yaml-consul-health-unauth
+rules:
+  - method: GET
+    path: /v1/health/service/consul
+    expression: |
+      response.status == 200 && response.body.bcontains(b"Node") && response.body.bcontains(b"Service") && response.body.bcontains(b"consul-network-segment")
+detail:
+  author: L4xy
+  description: |
+    HashiCorp Consul API 未授权访问（服务目录可读）
+    影响范围：暴露在 8500/8600 等端口、未启用 ACL 的 Consul HTTP API
+    漏洞类型：未授权访问（CWE-306）
+    匿名可读服务目录会泄露全部服务名、节点地址与健康状态，配合 /v1/agent/service/register
+    可注册恶意服务劫持流量，配合 script check 可远程执行命令（另见本库 consul-service-rce）。
+    判定原样取自 projectdiscovery/nuclei-templates 的 hashicorp-consul-unauth.yaml
+    （path 与三个关键字 condition: and 完全一致）：Node + Service + consul-network-segment
+    同时出现才报——consul-network-segment 是 Consul 响应特有字段，不会被普通 JSON 接口撞上。
+  links:
+    - https://raw.githubusercontent.com/projectdiscovery/nuclei-templates/main/http/misconfiguration/hashicorp-consul-unauth.yaml
+    - https://www.acunetix.com/vulnerabilities/web/hashicorp-consul-api-is-accessible-without-authentication/
+  tags: consul,hashicorp,unauth,misconfig

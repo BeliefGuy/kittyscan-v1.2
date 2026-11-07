@@ -1,0 +1,23 @@
+name: poc-yaml-hadoop-yarn-new-application-unauth
+rules:
+  - method: POST
+    path: /ws/v1/cluster/apps/new-application
+    expression: |
+      response.status == 200 && response.body.bcontains(b"\"application-id\"")
+detail:
+  author: L4xy
+  description: |
+    Apache Hadoop Yarn ResourceManager 未授权访问（可远程代码执行）
+    影响范围：暴露在 8088/50070 等端口且未开启作业鉴权的 Yarn ResourceManager
+    漏洞类型：未授权访问（CWE-306），本质上是"按设计可未授权提交作业"导致的 RCE
+    判定原样取自 projectdiscovery/nuclei-templates 的 hadoop-unauth-rce.yaml：
+    POST /ws/v1/cluster/apps/new-application 返回 200 且响应体含 "application-id"——
+    该字段只有 ResourceManager 真正受理申请时才会返回，普通 Web 应用不会给出，不会误报。
+    说明：该请求只会在服务端登记一条 application 记录（不提交、不执行任何作业），
+    与 Metasploit 模块、vulhub 复现的第一步相同。
+  links:
+    - https://raw.githubusercontent.com/projectdiscovery/nuclei-templates/main/http/misconfiguration/hadoop-unauth-rce.yaml
+    - https://github.com/vulhub/vulhub/tree/master/hadoop/unauthorized-yarn
+    - https://github.com/rapid7/metasploit-framework/blob/master/modules/exploits/linux/http/hadoop_unauth_exec.rb
+    - https://github.com/Al1ex/Hadoop-Yarn-ResourceManager-RCE
+  tags: hadoop,yarn,unauth,rce,devops

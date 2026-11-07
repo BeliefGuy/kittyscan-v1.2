@@ -18,7 +18,7 @@ func TelnetScan(info *common.HostInfo) (tmperr error) {
 	type telnetCombo struct{ user, pass string }
 	var combos []telnetCombo
 	for _, user := range common.Userdict["telnet"] {
-		for _, pass := range common.Passwords {
+		for _, pass := range common.PassDict("telnet") {
 			pass = strings.Replace(pass, "{user}", user, -1)
 			combos = append(combos, telnetCombo{user, pass})
 		}

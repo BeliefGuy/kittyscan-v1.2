@@ -53,6 +53,8 @@ func CheckLive(hostslist []string, Ping bool) []string {
 					aliveMu.Lock()
 					AliveHosts = append(AliveHosts, ip)
 					aliveMu.Unlock()
+					// 供 -o *.html 报告的"存活主机"分区（不进控制台/文本输出）
+					common.AddHtmlAlive(ip)
 				}
 			}
 			livewg.Done()

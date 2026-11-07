@@ -1,0 +1,27 @@
+name: poc-yaml-hdfs-namenode-jmx-unauth
+rules:
+  - method: GET
+    path: /jmx?qry=Hadoop:service=NameNode
+    expression: |
+      response.status == 200 && response.content_type.contains("json") && response.body.bcontains(b"Hadoop:service=NameNode")
+detail:
+  author: L4xy
+  description: |
+    Hadoop HDFS NameNode JMX 接口未授权访问
+    影响范围：NameNode Web UI（Hadoop 2.x 默认 50070、3.x 默认 9870）暴露且未开鉴权
+    漏洞类型：未授权访问 / 信息泄露（CWE-306）
+    JMXJsonServlet 是 Hadoop 各 daemon 的只读指标接口，NameNode 的 JMX 会返回文件系统容量、
+    活动/待机状态、块与目录信息，属于内网侦察情报。
+    判定依据（有出处，非凭空构造）：
+    - Apache Hadoop 源码 JMXJsonServlet.java 注释：该 servlet "generally will be placed under
+      the /jmx URL for each HttpServer"，提供只读 JMX 访问 —— 路径与只读语义来自官方源码；
+    - TIBCO 官方支持文档给出的探测命令：curl /jmx?qry=Hadoop:service=NameNode,name=NameNodeStatus
+      —— qry 参数与 Hadoop:service=NameNode bean 名来自该文档；
+    - 腾讯云技术文章说明 JMXJsonServlet 返回 JSON 结构。
+    用 qry 把返回集收敛到 NameNode 自己的 bean，再要求响应体出现 Hadoop:service=NameNode，
+    双重限定后普通 JSON 接口不可能命中，避免仅凭 200/JSON 的误报。
+  links:
+    - https://github.com/apache/hadoop/blob/trunk/hadoop-common-project/hadoop-common/src/main/java/org/apache/hadoop/jmx/JMXJsonServlet.java
+    - https://support.tibco.com/external/article/81073/how-to-verify-the-hadoop-namenode-state.html
+    - https://cloud.tencent.com/developer/article/1847871
+  tags: hadoop,hdfs,namenode,jmx,unauth,info-leak

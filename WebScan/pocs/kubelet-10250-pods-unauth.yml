@@ -1,0 +1,29 @@
+name: poc-yaml-kubelet-10250-pods-unauth
+groups:
+  kubelet_pods:
+    - method: GET
+      path: /pods
+      expression: |
+        response.status == 200 && response.content_type.contains("application/json") && response.body.bcontains(b"apiVersion") && response.body.bcontains(b"PodList")
+  apiserver_pods:
+    - method: GET
+      path: /api/v1/pods
+      expression: |
+        response.status == 200 && response.content_type.contains("application/json") && response.body.bcontains(b"apiVersion") && response.body.bcontains(b"PodList")
+detail:
+  author: L4xy
+  description: |
+    Kubernetes kubelet `/pods` 与 apiserver `/api/v1/pods` 未授权可读
+    影响范围：kubelet 10250（仅 HTTPS，扫描器由 GetProtocol 自动选 https 基准）与 apiserver 6443
+    漏洞类型：未授权访问（CWE-306）
+    匿名可读 Pod 列表会泄露全部容器的环境变量（数据库口令、AK/SK、Token）与内网拓扑，
+    配合 kubelet exec 接口可直接在容器内执行命令。
+    请求路径取自 projectdiscovery/nuclei-templates 的 kubernetes-pods-api.yaml
+    （/pods 与 /api/v1/pods 两条 path 一致）；判定在源模板 apiVersion + application/json + 200
+    基础上追加 PodList 特征——kubelet/apiserver 返回的都是 {"kind":"PodList","apiVersion":"v1"}，
+    只有 apiVersion 会让其他返回 JSON 的接口误报，两者同时成立才报。
+  links:
+    - https://raw.githubusercontent.com/projectdiscovery/nuclei-templates/main/http/misconfiguration/kubernetes/kubernetes-pods-api.yaml
+    - https://blog.binaryedge.io/2018/12/06/kubernetes-being-hijacked-worldwide/
+    - https://github.com/officialhocc/Kubernetes-Kubelet-RCE
+  tags: k8s,kubelet,unauth,misconfig,devops

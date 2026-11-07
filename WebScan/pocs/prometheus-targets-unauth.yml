@@ -1,0 +1,22 @@
+name: poc-yaml-prometheus-targets-unauth
+rules:
+  - method: GET
+    path: /api/v1/targets
+    expression: |
+      response.status == 200 && response.content_type.contains("application/json") && response.body.bcontains(b"\"status\":\"success\"") && response.body.bcontains(b"\"activeTargets\"")
+detail:
+  author: L4xy
+  description: |
+    Prometheus targets API 未授权访问
+    影响范围：暴露在 9090 等端口、未配置 --web.config.file 鉴权的 Prometheus
+    漏洞类型：未授权访问 / 信息泄露
+    targets 接口会列出全部抓取目标的地址、标签与元数据，其中常含云厂商 AK/SK、内网服务名
+    与业务系统地址，是内网横向的信息金矿。
+    判定基于 projectdiscovery/nuclei-templates 的 prometheus-targets.yaml（path 一致），
+    但源模板 body 判定写的是带空格的 `"status": "success"`，而 Prometheus 默认返回紧凑 JSON
+    （`"status":"success"`，无空格），照抄会漏报；故改为紧凑写法，并补 targets 接口特有的
+    activeTargets 字段——两者同时成立 + JSON + 200 才报，避免普通 JSON 接口误报。
+  links:
+    - https://raw.githubusercontent.com/projectdiscovery/nuclei-templates/main/http/misconfiguration/prometheus/prometheus-targets.yaml
+    - https://jfrog.com/blog/dont-let-prometheus-steal-your-fire/
+  tags: prometheus,unauth,info-leak,misconfig,devops

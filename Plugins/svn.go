@@ -20,7 +20,7 @@ func SvnScan(info *common.HostInfo) (tmperr error) {
 	type svnCombo struct{ user, pass string }
 	var combos []svnCombo
 	for _, user := range common.Userdict["svn"] {
-		for _, pass := range common.Passwords {
+		for _, pass := range common.PassDict("svn") {
 			pass = strings.Replace(pass, "{user}", user, -1)
 			combos = append(combos, svnCombo{user, pass})
 		}

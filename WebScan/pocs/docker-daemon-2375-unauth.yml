@@ -1,0 +1,27 @@
+name: poc-yaml-docker-daemon-2375-unauth
+groups:
+  version:
+    - method: GET
+      path: /version
+      expression: |
+        response.status == 200 && response.content_type.contains("application/json") && response.body.bcontains(b"KernelVersion") && response.body.bcontains(b"BuildTime")
+  version_v124:
+    - method: GET
+      path: /v1.24/version
+      expression: |
+        response.status == 200 && response.content_type.contains("application/json") && response.body.bcontains(b"KernelVersion") && response.body.bcontains(b"BuildTime")
+detail:
+  author: L4xy
+  description: |
+    Docker Remote API（daemon）未授权访问
+    影响范围：暴露在 2375/2376 等端口、未配置 TLS 与授权的 Docker Engine
+    漏洞类型：未授权访问（CWE-306）
+    命中即代表可匿名调用 /version、/containers/json 等接口，进一步可创建特权容器逃逸到宿主机。
+    判定原样取自 projectdiscovery/nuclei-templates 的 exposed-docker-api.yaml：
+    响应为 application/json、状态码 200，且响应体同时含 KernelVersion 与 BuildTime 两个
+    Docker /version 独有字段（普通 Web 应用不会同时返回，杜绝仅凭 200 判定的误报）；
+    第二组补 /v1.24/version 老版本 API 前缀，与源模板两条 path 一致。
+  links:
+    - https://raw.githubusercontent.com/projectdiscovery/nuclei-templates/main/http/misconfiguration/exposed-docker-api.yaml
+    - https://docs.docker.com/engine/security/
+  tags: docker,unauth,misconfig,devops
