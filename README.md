@@ -69,9 +69,9 @@ kittyscan 在 fscan 1.8.4 的基础上，沿五个方向持续改进：
 | 项目 | fscan 1.8.4 | kittyscan v1.4 |
 | --- | --- | --- |
 | 服务插件（`Plugins/*.go`） | 24 | **41** |
-| POC（`WebScan/pocs/*.yml`） | 386 | **688** |
+| POC（`WebScan/pocs/*.yml`） | 386 | **701** |
 | Web 指纹规则（`RuleDatas` 条目） | 206 | **7,611** |
-| 默认扫描端口 | 21 | **143** |
+| 默认扫描端口 | 21 | **186**（与 Web 端口合并默认全扫 352） |
 | Go 源码行数 | 约 7,700 | **约 22,300** |
 
 默认行为差异：
@@ -168,6 +168,7 @@ kittyscan 在 fscan 1.8.4 的基础上，沿五个方向持续改进：
 | 类别 | 修复与优化 |
 | --- | --- |
 | 稳定性 | Postgres/MySQL/MSSQL 无 IO 超时 → 目标不回包时爆破**永久挂死**（实测 blackhole 30s+ → 2.2s 正常退出）；RDP 爆破成功即死锁（`brlist` 改带缓冲，成功/失败路径都能收尾）；RDP 连接路径并发 DATA RACE → `-race` 复测归零（修复前 727 个）；CIDR `/7`\\~`/0` 无上限展开导致 OOM → 上限 65536 + 明确提示并跳过该目标 |
+| 崩溃隔离（2026-12-04） | **grdp 库内监听器 panic 会打死整个扫描进程**（`fscan 1.8.4` 同栈实测复现）：`callListeners` 给每个监听器单起一个 goroutine（`emitter.go:201`），只有设置过 `RecoverWith` 才 recover（`emitter.go:207`）而库里从未设置 → 服务器 GCC 应答缺少 `ServerSecurityData` 时 `mcs.go:408` 把 nil 塞进 `serverData[1]`，`sec.go:460` 判定走标准 RDP 安全层后调 `sendClientRandom()`，`sec.go:630` 对空指针取偏移 0x10 的 `ServerRandom` → nil pointer dereference 直接 `os.Exit` 级崩溃（用户线上 `-hf xxx.txt` 扫到伪 RDP 端口即触发）。修复：给 `tpkt/x224/mcs/sec/pdu` 五层 emitter 全挂库自带恢复器，把 panic 收敛为 `ErrRdpProtocolBroken` 并**立即停止该目标**的剩余爆破（不空转整本字典、不崩进程）。验证分两层：①按生产拓扑触发该栈，断言 panic 被恢复器捕获；②字节级假 RDP 服务端（X.224 Connection Confirm → MCS Connect-Response 故意回垃圾 GCC → AttachUserConfirm → 两次 ChannelJoinConfirm）走**真实 `RdpConn/Login` 全链路**触发同一崩溃，断言返回 `ErrRdpProtocolBroken`（验证脚本未入库） |
 | 漏报与越界 | POC 响应 header 键大小写不一致 → `no such key` 使约 30 个 POC 永久失效（含**原版** POC `alibaba-nacos`）→ canonical/小写双写；302 跨域把 POC 打到外部域名且漏掉原始目标 → 基准显式计算（见 3.2）；`-hn` 对 `-hf` 的 `ip:port` 目标失效（授权边界）→ 过滤前移到 `ParseIP` 源头；`-pa` 追加端口破坏端口收敛；ICMP 一对多映射使 `localhost` 与 `127.0.0.1` 只报一个存活；GBK 页面中文指纹不命中（原版解码发生在指纹注入之后）→ 解码提前到注入之前；`-br` 原版仅 RDP 生效 → 扩展到全部爆破模块（实测约 3.6 倍提速）；`-nobr` 由连带跳过漏洞检测改为只跳爆破 |
 | 误报控制 | fcgi 系统性误报判定修正；指纹规则收紧 5 条（依据 nuclei 模板）并复活 3 条失效规则；Redis `-rf`/`-rs` 写入失败时跳过配置恢复 → 可能覆盖目标真实公钥，恢复改为 `defer` 覆盖全部返回路径 |
 | 输出与交互 | `-silent` 原版仅 1 处生效点 → 现全局 17 处收敛（状态行/加载汇总均静默）；`-json` 输出保证为合法 NDJSON；非法参数与非法目标由静默改为明确报错；`os.Stdout` 实时刷新（原版 Windows 下输出卡顿）；`-rf`/`-sshkey`/`-pocpath` 支持 BOM/UTF-16 编码文件；爆破超时分级（SSH 1s / 其他 2s） |
@@ -177,6 +178,8 @@ kittyscan 在 fscan 1.8.4 的基础上，沿五个方向持续改进：
 
 - 每批改动均通过 **Windows + `GOOS=linux` 双平台编译**，`gofmt` / `go vet` 干净
 - `-race`（CGO + GCC）：RDP 路径竞态修复后 **5 轮复测全部为 0**
+- **RDP 崩溃隔离（2026-12-04）**：单测按生产拓扑复现（`sec.NewClient(mcs)` + `mcs.Emit("connect")`，`serverData[1]` 传 typed-nil 模拟服务器未回安全数据），崩溃栈与用户线上截图**逐行一致**（`sec.go:630 +0x11a`、`addr=0x10`、`emitter.go:226/201`）；挂恢复器后同一用例捕获 `nil pointer dereference` 并正常返回，`go test -race` 通过，`gofmt`/`go vet` 干净，windows+linux × amd64/386 四平台 `CGO=0` 编译通过
+- **RDP 崩溃隔离·真实二进制前后对比（2026-12-04）**：起字节级假 RDP 服务端（GCC 故意不回安全数据），同一命令 `-m rdp -tcp -np -t 1 -br 1 -debug 0` 分别跑**未修复的旧二进制**（`output/kittyscan_win64.exe`，2026-11-12 构建）与**修复版**：旧版 `panic: runtime error: invalid memory address or nil pointer dereference [signal 0xc0000005 addr=0x10]` + `sec.go:630` 整进程崩溃退出；修复版退出码 0、`[port]` 正常上报、打一行 `已完成 0/1 [-] rdp 127.0.0.1:14014 协议响应不完整(库内panic已捕获)，停止该目标爆破: ... nil pointer dereference` 后 `已完成 1/1` 正常结束（注意：默认 `-debug 60` 有进度节流，扫描开始 60 秒内的错误行不打印，要看即时输出加 `-debug 0`）
 - 真实环境验证：公网资产与 Kali 靶场逐项实测（协议类逐项对拍）
 - 靶机实测：Windows 靶机 RDP / WinRM 正确口令与并发（正确口令出 `[vul]`、错误口令无误报）；Kali Redis 全矩阵（写公钥 / 写 cron 后目标配置恢复）
 - 本地假靶场回归：POC 基准、代理作用域、规则短路字段、302 基准等行为逐例验证

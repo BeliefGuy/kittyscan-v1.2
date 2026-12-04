@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/shadow1ng/fscan/common"
 	"github.com/tomatome/grdp/core"
+	"github.com/tomatome/grdp/emission"
 	"github.com/tomatome/grdp/glog"
 	"github.com/tomatome/grdp/protocol/nla"
 	"github.com/tomatome/grdp/protocol/pdu"
@@ -21,6 +22,40 @@ import (
 	"sync/atomic"
 	"time"
 )
+
+// ErrRdpProtocolBroken 目标的 RDP 协议栈响应不完整（grdp 库内 listener panic 已被捕获）。
+// 这类目标无法完成标准 RDP 安全层握手，继续按字典爆破只会重复触发同一错误，
+// 因此 worker 收到它后立即停止**该目标**的全部爆破（不是整个扫描）。
+var ErrRdpProtocolBroken = errors.New("rdp protocol broken: server response incomplete")
+
+// rdpEmitter grdp 各层 emitter 的公共形状（RecoverWith 由 *emission.Emitter 提升而来，
+// 各层内嵌方式不同但方法集一致，用接口约束即可一次性挂载）。
+type rdpEmitter interface {
+	RecoverWith(emission.RecoveryListener) *emission.Emitter
+}
+
+// attachRdpRecovery 给 grdp 各层 emitter 挂恢复器，把库内 listener 的 panic 收敛成
+// onPanic 回调，不让它逃逸到进程级。
+//
+// 为什么必须挂（2026-12-04 实测崩溃，fscan 1.8.4 同栈）：
+//   - grdp 的 callListeners 给**每个 listener 单独起一个 goroutine** 执行
+//     (emission/emitter.go:200-228)，监听器内部 panic 时调用方无法 recover；
+//   - emitter 只有在设置了 recoverer 时才 recover (emitter.go:207-214)，
+//     库里从没调用过 RecoverWith → panic 直接让整个扫描进程退出；
+//   - 触发点：服务器 GCC 应答里没有 ServerSecurityData 时，mcs.go:408 把 nil 塞进
+//     serverData[1]，sec.go:460 判定走标准 RDP 安全层(enableEncryption=true)后
+//     调 sendClientRandom()，sec.go:630 `c.ServerSecurityData().ServerRandom`
+//     对空指针取偏移 0x10 的字段 → nil pointer dereference（与用户实测栈完全一致）。
+//
+// 挂载时机：必须在该层任何 Emit 之前（本实现紧随各层构造、首次网络交互之前），
+// 使 recoverer 的写入 happens-before 后续 `go func` 派生的监听器 goroutine，不构成数据竞争。
+func attachRdpRecovery(onPanic func(error), layers ...rdpEmitter) {
+	for _, l := range layers {
+		l.RecoverWith(func(event, fn interface{}, err error) {
+			onPanic(fmt.Errorf("grdp listener panic(event=%v fn=%v): %v", event, fn, err))
+		})
+	}
+}
 
 type Brutelist struct {
 	user string
@@ -84,6 +119,14 @@ func worker(host, domain string, port int, wg *sync.WaitGroup, brlist chan Brute
 		go incrNum(num, mutex)
 		user, pass := one.user, one.pass
 		flag, err := RdpConn(host, domain, user, pass, port, timeout)
+		// 库内 panic 已被捕获(见 attachRdpRecovery)：该目标协议栈响应不完整，
+		// 每次尝试都会走同一条失败路径，立刻停掉这台的剩余爆破，避免空转整本字典。
+		if errors.Is(err, ErrRdpProtocolBroken) {
+			common.LogError(fmt.Sprintf("[-] rdp %v:%v 协议响应不完整(库内panic已捕获)，停止该目标爆破: %v",
+				host, port, err))
+			signal.Store(true)
+			return
+		}
 		if flag == true && err == nil {
 			var result string
 			if domain != "" {
@@ -181,6 +224,16 @@ func (g *Client) Login(domain, user, pwd string, timeout int64) error {
 	g.sec = sec.NewClient(g.mcs)
 	g.pdu = pdu.NewClient(g.sec)
 
+	// panic 隔离：见 attachRdpRecovery 注释。panicCh 有缓冲且发送侧带 default，
+	// 即使 Login 已返回、库在关闭阶段又触发一次 panic 也不会阻塞监听器 goroutine。
+	panicCh := make(chan error, 1)
+	attachRdpRecovery(func(e error) {
+		select {
+		case panicCh <- e:
+		default:
+		}
+	}, g.tpkt, g.x224, g.mcs, g.sec, g.pdu)
+
 	g.sec.SetUser(user)
 	g.sec.SetPwd(pwd)
 	g.sec.SetDomain(domain)
@@ -235,6 +288,10 @@ func (g *Client) Login(domain, user, pwd string, timeout int64) error {
 	select {
 	case <-done:
 		return err
+	case p := <-panicCh:
+		// 库内 listener 的 panic 已被 attachRdpRecovery 捕获：协议栈响应不完整，
+		// 立刻返回可判定错误而不是干等超时，worker 据此停掉该目标的剩余爆破。
+		return fmt.Errorf("%w: %v", ErrRdpProtocolBroken, p)
 	case <-time.After(time.Until(deadline)):
 		// 超时分支不读 err，避免与事件回调里的 err 写入产生数据竞争
 		return fmt.Errorf("[rdp timeout] exceed %vs", timeout)
