@@ -109,6 +109,92 @@ func SnmpScan(info *common.HostInfo) (tmperr error) {
 	return tmperr
 }
 
+// SnmpProbe SNMP 存活探针（2026-12-04 修复 SNMP 派发断链）：
+// 用团体名字典**前 3 个**各发一次 v1 GET(sysDescr)，单次超时由调用方给
+// （默认约 250ms）。判定为"收到发给本请求的合法 SNMP 应答"：
+//   - version 0/1(v1/v2c)：PDU 必须是 GetResponse(0xa2) 且 request-id 回显一致，
+//     **不校验 error-status** —— 团体名不对时合规 agent 也会回错误 PDU
+//     （RFC 1157 §4），那同样证明端口上有 SNMP。这是"响应型 agent 无论用什么
+//     团体名都能探出"的关键，因此不会漏掉响应型设备；
+//   - version 3：v3 agent 收到 v1 GET 会回 Report PDU（结构与 request-id 不同），
+//     只要外层是合法 SNMP SEQUENCE 且 version==3 即判存在。
+//
+// 漏报边界（与既有爆破行为一致，非本函数新增）：**丢包型 agent**（团体名不符就
+// 静默丢弃）且真实团体名字典前 3 之外时探针不中；即便强行走爆破，也会被
+// ErrJudge 连续 3 次超时停掉，同样到不了那个团体名。
+func SnmpProbe(host, port string, timeout time.Duration) bool {
+	comms := common.Userdict["snmp"]
+	if len(comms) == 0 {
+		comms = []string{"public"}
+	}
+	if len(comms) > 3 {
+		comms = comms[:3]
+	}
+	oid := []byte{0x2b, 0x06, 0x01, 0x02, 0x01, 0x01, 0x01, 0x00}
+	base := int32(time.Now().UnixNano() & 0x7fffffff)
+	if base == 0 {
+		base = 1
+	}
+	for i, c := range comms {
+		if snmpProbeOnce(host, port, c, oid, base+int32(i), timeout) {
+			return true
+		}
+	}
+	return false
+}
+
+// snmpProbeOnce 单个团体名发一次 GET 并校验应答。
+func snmpProbeOnce(host, port, community string, oid []byte, reqID int32, timeout time.Duration) bool {
+	conn, err := net.DialTimeout("udp", net.JoinHostPort(host, port), timeout)
+	if err != nil {
+		return false
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(timeout))
+	if _, err = conn.Write(buildSnmpGetRequest(community, oid, reqID)); err != nil {
+		return false
+	}
+	reply := make([]byte, 1024)
+	n, err := conn.Read(reply)
+	if err != nil || n < 11 {
+		return false
+	}
+	return snmpProbeReply(reply, n, reqID)
+}
+
+// snmpProbeReply 判定应答是否为"发给本请求的合法 SNMP 消息"。
+// 所有下标都由 asn1ReadTLV 校验过边界，任意字节串不会 panic。
+func snmpProbeReply(reply []byte, n int, reqID int32) bool {
+	if reply[0] != 0x30 {
+		return false
+	}
+	_, msgStart, msgEnd, ok := asn1ReadTLV(reply, n, 0)
+	if !ok {
+		return false
+	}
+	tag, verStart, verEnd, ok := asn1ReadTLV(reply, n, msgStart)
+	if !ok || tag != 0x02 || verEnd > msgEnd || verEnd < verStart {
+		return false
+	}
+	ver := int32(0)
+	for _, b := range reply[verStart:verEnd] {
+		ver = ver<<8 | int32(b)
+	}
+	if ver == 3 {
+		return true // SNMPv3 Report：结构不同，只判"有 agent 在应答"
+	}
+	tag, _, commEnd, ok := asn1ReadTLV(reply, n, verEnd)
+	if !ok || tag != 0x04 || commEnd > msgEnd {
+		return false
+	}
+	tag, pduStart, pduEnd, ok := asn1ReadTLV(reply, n, commEnd)
+	if !ok || tag != 0xa2 || pduEnd > msgEnd {
+		return false
+	}
+	got, _, ok := asn1ReadInt32(reply, n, pduStart, pduEnd)
+	return ok && got == reqID
+}
+
 func SnmpConn(info *common.HostInfo, community string) (flag bool, err error) {
 	flag = false
 	realhost := fmt.Sprintf("%s:%v", info.Host, info.Ports)

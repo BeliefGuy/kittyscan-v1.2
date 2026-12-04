@@ -65,6 +65,10 @@ var ServicePluginKey = map[string]string{
 	"memcached": "11211",
 	"kafka":     "9092",
 	"rdp":       "3389",
+	// snmp：UDP 服务，识别不出 TCP banner；由 scanner 的 UDP 候选探针确认后
+	// 打标（见 udpDispatchTargets），这里补上映射使派发与 (snmp) 后缀统一走
+	// 既有 "svc != \"\" && svc != \"web\"" 分支，非 161 端口同样能派发到 SnmpScan。
+	"snmp": "161",
 }
 
 // IdentifyScan 服务识别调度入口(scanner.go all/main 分支的 default 情况派发)。
@@ -72,11 +76,21 @@ var ServicePluginKey = map[string]string{
 // 并发槽 ch 容量=Threads, 嵌套派发会在槽位占满时互相等待造成死锁。
 func IdentifyScan(info *common.HostInfo) {
 	svc := IdentifyService(info.Host, info.Ports)
+	// 2026-12-04 SNMP 派发断链修复：UDP 端口（161/用户指定的非标 SNMP 端口）的
+	// TCP 识别必然失败，scanner 已用 SnmpProbe 确认并打标（udpDispatchTargets），
+	// 这里把服务名判为 snmp → 打 (snmp) 后缀 + 经 ServicePluginKey 直接派发
+	// SnmpScan；自然不再落到下方 webtitle 分支（UDP 端口打 HTTP 只会失败并刷
+	// 一条 refused 日志）。未打标的目标行为完全不变。
+	addr := fmt.Sprintf("%v:%v", info.Host, info.Ports)
+	if svc == "" {
+		if _, ok := udpDispatchTargets.Load(addr); ok {
+			svc = "snmp"
+		}
+	}
 	// 2026-09-29 输出格式: [port] 行与服务识别合并为一行(用户要求),
 	// 识别结果以 (svc) 后缀追加在端口后; 原独立服务行 "[info] ip:port svc" 取消,
 	// 指纹类 [info](InfoScan)与 [web] 不受影响。未识别时不带后缀(等同原 [port] 行)。
 	// web 归一显示为 http(用户示例: [port] ip:8080(http))。
-	addr := fmt.Sprintf("%v:%v", info.Host, info.Ports)
 	switch {
 	case svc == "web":
 		common.LogSuccess("[port] " + addr + "(http)")

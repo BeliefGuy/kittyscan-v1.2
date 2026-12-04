@@ -301,6 +301,14 @@ func Readipfile(filename string) ([]string, error) {
 	var content []string
 	skippedComments := 0 // 跳过的注释行(# / ; 开头)
 	fixedSpaceIP := 0    // 首字段是合法IPv4、后跟说明文字而被修正的行
+	skippedInvalid := 0  // 解析后没有任何目标的行(URL / 非法IP / 非法CIDR 等)
+	// 解析失败提示：旧实现对这些行**静默丢弃**(parseIP 的 default 分支与
+	// parseIP2 的 err 分支都是无声 return nil)，文件里混进一行手滑目标完全看
+	// 不出来。现在逐行打印跳过原因并计数汇总（警告不包 if !Silent）。
+	skipInvalid := func(line, reason string) {
+		skippedInvalid++
+		fmt.Printf("[-] -hf %q: 跳过行 %q（%s）\n", filename, line, reason)
+	}
 	for _, line := range readTextLines(filename) {
 		// P3 (1): 注释行(# / ; 开头)是明确的注释, 不是域名, 跳过不下发, 计数汇总
 		if strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
@@ -315,9 +323,15 @@ func Readipfile(filename string) ([]string, error) {
 				// P3 (4): 带冒号但端口非法的行(如 192.168.1.1:abc)旧实现静默丢弃;
 				// 改为打印警告说明跳过原因, 继续处理其余行(警告不包 if !Silent)
 				fmt.Printf("[-] -hf %q: 跳过行 %q（端口 %q 非法，需为 1-65535 的数字）\n", filename, line, port)
+				skippedInvalid++ // 与其它跳过行一起进汇总计数（原因行已单独打印）
 				continue
 			}
 			hosts := ParseIPs(text[0])
+			if len(hosts) == 0 {
+				// 端口合法但主机侧解析不出目标(如 999.1.1.1:80、10.0.0.0/7 超大网段)
+				skipInvalid(line, "主机侧未解析出目标：需为合法 IP/CIDR/IP段/域名；超大网段见上方提示")
+				continue
+			}
 			for _, host := range hosts {
 				HostPort = append(HostPort, fmt.Sprintf("%s:%s", host, port))
 			}
@@ -334,12 +348,24 @@ func Readipfile(filename string) ([]string, error) {
 				}
 			}
 			host := ParseIPs(line)
+			if len(host) == 0 {
+				// URL 行(含 "://")会被 parseIP 的 Contains("/") 分支送进 ParseCIDR
+				// 而无声失败——用户最容易犯的就是把 -u 的目标写进 -hf，单独给指引。
+				if strings.Contains(line, "://") {
+					skipInvalid(line, "URL 不在 -hf 支持范围，请改用 -u / -uf 指定")
+				} else {
+					skipInvalid(line, "未解析出目标：需为合法 IP/CIDR/IP段/域名；超大网段见上方提示")
+				}
+				continue
+			}
 			content = append(content, host...)
 		}
 	}
-	// P3 汇总: 结束时输出一条(仅在确有注释被跳过或有行被修正时), 不包 if !Silent
-	if skippedComments > 0 || fixedSpaceIP > 0 {
-		fmt.Printf("[-] -hf %q: 跳过 %d 行注释, 修正 %d 行含空格的IP\n", filename, skippedComments, fixedSpaceIP)
+	// P3 汇总: 结束时输出一条(仅在确有注释被跳过、有行被修正或有行被跳过时),
+	// 不包 if !Silent
+	if skippedComments > 0 || fixedSpaceIP > 0 || skippedInvalid > 0 {
+		fmt.Printf("[-] -hf %q: 跳过 %d 行注释, 修正 %d 行含空格的IP, 跳过 %d 行无效\n",
+			filename, skippedComments, fixedSpaceIP, skippedInvalid)
 	}
 	return content, nil
 }

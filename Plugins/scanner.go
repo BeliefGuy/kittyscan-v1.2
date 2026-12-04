@@ -10,7 +10,17 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 )
+
+// udpDispatchTargets 由"UDP 候选探针"确认并派发的 host:port（2026-12-04 修复
+// SNMP 派发断链）。端口扫描只发 TCP，UDP 端口永远判不到"开放"，注册在 PluginMap
+// 的 SnmpScan 此前一次都没执行过；现在由 scanner 在派发前用 SnmpProbe 确认，
+// 命中才写入本表并派发。identify 读到标记后把服务名判为 snmp（打 (snmp) 后缀
+// 并经 ServicePluginKey 直接派发），不再落到 webtitle 分支（UDP 端口打 HTTP 必失败）。
+// 写入发生在 AddScan 派发之前，读取在任务 goroutine 内，天然有序；进程内单次扫描，
+// 不需要清理。
+var udpDispatchTargets sync.Map
 
 func Scan(info common.HostInfo) {
 	// 显示扫描模式
@@ -122,6 +132,38 @@ func Scan(info common.HostInfo) {
 			}
 		}
 
+		// 处理 -hf 中直接指定的 host:port（跳过端口扫描）。抽成闭包的原因：
+		// `-m portscan` 的提前返回原本排在本处理**之前**（旧 scanner.go:199-202
+		// 先 return、:204 才处理 HostPort），导致 -hf 里的 ip:port / cidr:port 行
+		// 被静默吞掉——实测 -m portscan 只出端口扫描到的目标，显式写的目标一个都
+		// 不出现且无任何提示；换 -m all 则6 个全出。现在提前返回前先派发一次，
+		// 处理完置 common.HostPort = nil，第二次调用为空操作（其余模式行为不变）。
+		dispatchHostPort := func() {
+			if len(common.HostPort) == 0 {
+				return
+			}
+			for _, hp := range common.HostPort {
+				// 与已派发集合去重(S4)：-hf 同时含纯 IP 行(该端口已经端口扫描
+				// 下发)与 IP:端口 行、或 -hf 内有重复行时，同一 host:port 只派发
+				// 一次。去重键为 ip:port 字符串，与 onPortFound 入参/AlivePorts
+				// 格式一致。不在集合中的条目照常派发，单条路径行为不变。
+				if _, ok := dispatched[hp]; ok {
+					continue
+				}
+				// -hf 显式写 UDP 端口（如 ip:161）时同样打标：identify 据标打
+				// (snmp) 后缀并跳过必然失败的 webtitle，与 UDP 候选派发路径行为
+				// 一致（此前该路径显示裸 [port] 且多刷一条 webtitle refused 日志）。
+				// 若该端口实际是 TCP 服务，IdentifyService 会先给出服务名，标被忽略。
+				if parts := strings.Split(hp, ":"); len(parts) == 2 {
+					if p, err := strconv.Atoi(parts[1]); err == nil && common.UDPPorts[p] {
+						udpDispatchTargets.Store(hp, struct{}{})
+					}
+				}
+				onPortFound(hp)
+			}
+			common.HostPort = nil
+		}
+
 		if common.Scantype == "webonly" || common.Scantype == "webpoc" || common.Scantype == "fingeronly" {
 			AlivePorts = NoPortScan(Hosts, common.Ports)
 			// webpoc/fingeronly 需要把算出的目标真正下发, 否则模式空跑(0/0)。
@@ -146,25 +188,58 @@ func Scan(info common.HostInfo) {
 			if !common.Silent {
 				fmt.Println("[*] alive ports len is:", len(AlivePorts))
 			}
+			// UDP 候选端口派发（2026-12-04 修复 SNMP 派发断链）：
+			// 端口扫描只发 TCP，UDP 端口（如 161）永远判不到"开放" → onFound 不触发
+			// → PluginMap 注册的 SnmpScan 从未执行（实测 -h x -p161 -m snmp 得到 0/0，
+			// 同一目标改用 -hf 写 ip:161 才能出结果）。
+			// 处理方式：对候选端口先做 SNMP 探针（字典前3个团体名 × Timeout/12，
+			// 默认约 250ms/个，接受任何合法应答），**命中才派发**，避免给没有 SNMP 的
+			// 主机假阳性地打 [port]、也避免每台主机白跑爆破：
+			//   · 已知 UDP 端口（common.UDPPorts，当前161）恒定入选；
+			//   · 用户显式指定的端口（-p/-pa/-portf）额外入选，每主机最多
+			//     common.UDPProbeBudget 个，防止 -p 1-65535 给每台主机塞几千次探测；
+			//   · -pn 排除已在 common.UDPCandidates 内生效；与 TCP 结果、-hf 的
+			//     ip:port 目标都按 dispatched 去重。
+			if cands := common.UDPCandidates(); len(cands) > 0 {
+				explicit := common.UserRequestedPorts()
+				probeTimeout := time.Duration(common.Timeout) * time.Second / 12
+				if probeTimeout < 150*time.Millisecond {
+					probeTimeout = 150 * time.Millisecond
+				}
+				for _, h := range Hosts {
+					budget := common.UDPProbeBudget
+					for _, p := range cands {
+						if !common.UDPPorts[p] {
+							if !explicit || budget <= 0 {
+								continue
+							}
+							budget--
+						}
+						addr := fmt.Sprintf("%v:%v", h, p)
+						if _, ok := dispatched[addr]; ok {
+							continue
+						}
+						if !SnmpProbe(h, strconv.Itoa(p), probeTimeout) {
+							continue // 探针未命中：不派发、不声称开放
+						}
+						dispatched[addr] = struct{}{}
+						udpDispatchTargets.Store(addr, struct{}{})
+						onPortFound(addr)
+					}
+				}
+			}
 			if common.Scantype == "portscan" {
+				// -m portscan 到此结束前必须先派发 -hf 里显式指定的 host:port，
+				// 否则这些目标被静默吞掉（见 dispatchHostPort 注释）。
+				dispatchHostPort()
 				common.LogWG.Wait()
 				return
 			}
 		}
-		// 处理 -hf 中直接指定的 host:port（跳过端口扫描）
-		if len(common.HostPort) > 0 {
-			for _, hp := range common.HostPort {
-				// 与已派发集合去重(S4)：-hf 同时含纯 IP 行(该端口已经端口扫描
-				// 下发)与 IP:端口 行、或 -hf 内有重复行时，同一 host:port 只派发
-				// 一次。去重键为 ip:port 字符串，与 onPortFound 入参/AlivePorts
-				// 格式一致。不在集合中的条目照常派发，单条路径行为不变。
-				if _, ok := dispatched[hp]; ok {
-					continue
-				}
-				onPortFound(hp)
-			}
-			common.HostPort = nil
-		}
+		// -hf 显式 host:port 的派发。与 `-m portscan` 提前返回前那次共用同一
+		// 闭包：那边派发后会把 common.HostPort 置 nil，这里再调用即为空操作；
+		// 反之非 portscan 模式只在这里派发一次，行为与改动前一致。
+		dispatchHostPort()
 	}
 	for _, url := range common.Urls {
 		info.Url = url
