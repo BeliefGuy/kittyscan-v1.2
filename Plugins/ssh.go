@@ -170,7 +170,9 @@ func SshConn(info *common.HostInfo, user string, pass string) (flag bool, err er
 	// 这里改为手动拨号，并在握手前对 conn 设置绝对 deadline，握手读写必在超时内报错返回。
 	addr := fmt.Sprintf("%v:%v", Host, Port)
 	dialTimeout := time.Duration(common.BruteTimeout) * time.Second
-	conn, err := net.DialTimeout("tcp", addr, dialTimeout)
+	// socks5 代理下必须走 WrapperTCP 才经代理（原 net.DialTimeout 直连，
+	// 内网目标不可达且代理外泄漏流量）；无代理时 WrapperTCP 即直连，行为不变。
+	conn, err := common.WrapperTcpWithTimeout("tcp", addr, dialTimeout)
 	if err != nil {
 		return false, err
 	}

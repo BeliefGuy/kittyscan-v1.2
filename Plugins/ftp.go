@@ -139,7 +139,7 @@ func FtpConn(info *common.HostInfo, user string, pass string) (flag bool, err er
 	// 且 ServerConn 不暴露底层 conn。改用 DialWithDialFunc 注入自建连接并 SetDeadline：
 	// 库的控制连接与 PASV 数据连接都走同一 dialFunc，单次尝试全部读写都在预算内报错返回。
 	conn, err := ftp.Dial(addr, ftp.DialWithDialFunc(func(network, address string) (net.Conn, error) {
-		c, derr := net.DialTimeout(network, address, timeout)
+		c, derr := common.WrapperTcpWithTimeout(network, address, timeout)
 		if derr != nil {
 			return nil, derr
 		}

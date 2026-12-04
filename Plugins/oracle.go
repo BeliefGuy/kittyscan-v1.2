@@ -1,7 +1,6 @@
 package Plugins
 
 import (
-	"database/sql"
 	"fmt"
 	"github.com/shadow1ng/fscan/common"
 	_ "github.com/sijms/go-ora/v2"
@@ -128,7 +127,7 @@ func OracleConn(info *common.HostInfo, user string, pass string) (flag bool, err
 	// user/password 必须转义，否则含 #、/、? 的口令被 url.Parse 截断导致正确口令漏报。
 	dataSourceName := fmt.Sprintf("oracle://%s:%s@%s:%s/%s",
 		escapeOracleDsnCred(Username), escapeOracleDsnCred(Password), Host, Port, oracleServiceName)
-	db, err := sql.Open("oracle", dataSourceName)
+	db, err := openSQL("oracle", dataSourceName)
 	if err == nil {
 		db.SetConnMaxLifetime(time.Duration(common.BruteTimeout2) * time.Second)
 		db.SetConnMaxIdleTime(time.Duration(common.BruteTimeout2) * time.Second)

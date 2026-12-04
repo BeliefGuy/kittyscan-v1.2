@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"fmt"
 	"github.com/shadow1ng/fscan/common"
-	"net"
 	"regexp"
 	"strings"
 	"sync"
@@ -23,12 +22,12 @@ var rtspPaths = []string{
 	"/live",
 	"/stream",
 	"/video",
-	"/live/main",                // 通用主码流
-	"/live/sub",                 // 通用子码流
-	"/stream1",                  // 通用主码流
-	"/stream2",                  // 通用子码流
-	"/video1",                   // 通用主码流
-	"/video2",                   // 通用子码流
+	"/live/main", // 通用主码流
+	"/live/sub",  // 通用子码流
+	"/stream1",   // 通用主码流
+	"/stream2",   // 通用子码流
+	"/video1",    // 通用主码流
+	"/video2",    // 通用子码流
 	"/h264",
 	"/media",
 	"/cam",
@@ -36,78 +35,78 @@ var rtspPaths = []string{
 	"/rtsp/live",
 
 	// 海康威视
-	"/Streaming/Channels/101",   // 海康主码流
-	"/Streaming/Channels/102",   // 海康子码流
+	"/Streaming/Channels/101", // 海康主码流
+	"/Streaming/Channels/102", // 海康子码流
 	"/Streaming/Channels/101?transportmode=unicast&profile=Profile_1",
-	"/h264/ch1/main/av_stream",  // 海康旧版
-	"/1",                        // 海康部分版本
-	"/ch01.264",                 // 海康
-	"/ch01_0.264",               // 海康
+	"/h264/ch1/main/av_stream", // 海康旧版
+	"/1",                       // 海康部分版本
+	"/ch01.264",                // 海康
+	"/ch01_0.264",              // 海康
 
 	// 大华
 	"/cam/realmonitor?channel=1&subtype=0", // 大华主码流
 	"/cam/realmonitor?channel=1&subtype=1", // 大华子码流
-	"/realmonitor",              // 大华
+	"/realmonitor",                         // 大华
 
 	// 宇视
-	"/ucast/11",                 // 宇视
-	"/media/video1",             // 宇视
-	"/unicast/c10/s0/live",      // 宇视
+	"/ucast/11",            // 宇视
+	"/media/video1",        // 宇视
+	"/unicast/c10/s0/live", // 宇视
 
 	// 中威
-	"/Streaming/Channels/1",     // 中威
+	"/Streaming/Channels/1", // 中威
 
 	// 三星
 	"/onvif/profile2/media.smp", // 三星高码流
 	"/onvif/profile3/media.smp", // 三星低码流
 
 	// 英飞拓
-	"/1/1080p",                  // 英飞拓高码流
-	"/1/D1",                     // 英飞拓低码流
-	"/1/h264major",              // 英飞拓高码流
-	"/1/h264minor",              // 英飞拓低码流
+	"/1/1080p",     // 英飞拓高码流
+	"/1/D1",        // 英飞拓低码流
+	"/1/h264major", // 英飞拓高码流
+	"/1/h264minor", // 英飞拓低码流
 
 	// LG
-	"/Master-0",                 // LG高码流
-	"/Slave-0",                  // LG低码流
+	"/Master-0", // LG高码流
+	"/Slave-0",  // LG低码流
 
 	// 派尔高
-	"/h264",                     // 派尔高
-	"/h264_2",                   // 派尔高第一码流
+	"/h264",   // 派尔高
+	"/h264_2", // 派尔高第一码流
 
 	// 安迅士 (AXIS)
-	"/axis-media/media.amp",     // 安迅士
-	"/onvif-media/media.amp",    // 安迅士组播
+	"/axis-media/media.amp",  // 安迅士
+	"/onvif-media/media.amp", // 安迅士组播
 
 	// 非凡
-	"/streaming/channels/101",   // 非凡
+	"/streaming/channels/101", // 非凡
 
 	// 金三立
-	"/stream/av0_0",             // 金三立
+	"/stream/av0_0", // 金三立
 
 	// 浪潮
-	"/live.sdp",                 // 浪潮
+	"/live.sdp", // 浪潮
 
 	// Activecam
-	"/live/main",                // Activecam主码流（已包含）
+	"/live/main", // Activecam主码流（已包含）
 
 	// 华为
-	"/LiveMedia/ch1/Media2",     // 华为
+	"/LiveMedia/ch1/Media2", // 华为
 
 	// 华视安邦
-	"/live/0/MAIN",              // 华视安邦主码流
-	"/live/0/SUB",               // 华视安邦子码流
+	"/live/0/MAIN", // 华视安邦主码流
+	"/live/0/SUB",  // 华视安邦子码流
 
 	// 科达
-	"/id=0",                     // 科达V5
-	"/realtime?id=0",            // 科达V7
+	"/id=0",          // 科达V5
+	"/realtime?id=0", // 科达V7
 }
 
 // RTSP URL参数认证路径（雄迈等，用户名密码在URL参数中）
 var rtspUrlAuthPaths = []string{
-	"/user=admin&password=&channel=1&stream=0.sdp?real_stream",  // 雄迈主码流
-	"/user=admin&password=&channel=1&stream=1.sdp?real_stream",  // 雄迈子码流
-	"/user=admin&password=&channel=1&stream=0.sdp",              // 雄迈变体
+	"/user=admin&password=&channel=1&stream=0.sdp?real_stream", // 雄迈主码流
+	"/user=admin&password=&channel=1&stream=1.sdp?real_stream", // 雄迈子码流
+	"/user=admin&password=&channel=1&stream=0.sdp",             // 雄迈变体
 }
 
 // RtspScan 扫描RTSP服务
@@ -235,7 +234,7 @@ func RtspCheckUnauthorized(info *common.HostInfo) (string, bool) {
 	allPaths := append(rtspPaths, rtspUrlAuthPaths...)
 
 	for _, path := range allPaths {
-		conn, err := net.DialTimeout("tcp", realhost, time.Duration(RtspTimeout)*time.Second)
+		conn, err := common.WrapperTcpWithTimeout("tcp", realhost, time.Duration(RtspTimeout)*time.Second)
 		if err != nil {
 			continue
 		}
@@ -279,7 +278,7 @@ func RtspFindAuthPath(info *common.HostInfo) (string, string) {
 	realhost := fmt.Sprintf("%s:%v", info.Host, info.Ports)
 
 	for _, path := range rtspPaths {
-		conn, err := net.DialTimeout("tcp", realhost, time.Duration(RtspTimeout)*time.Second)
+		conn, err := common.WrapperTcpWithTimeout("tcp", realhost, time.Duration(RtspTimeout)*time.Second)
 		if err != nil {
 			continue
 		}
@@ -333,7 +332,7 @@ func RtspBruteForceUrlAuth(info *common.HostInfo) (string, bool) {
 
 	// 先测试一个URL参数路径，看是否需要认证
 	testPath := rtspUrlAuthPaths[0]
-	conn, err := net.DialTimeout("tcp", realhost, time.Duration(RtspTimeout)*time.Second)
+	conn, err := common.WrapperTcpWithTimeout("tcp", realhost, time.Duration(RtspTimeout)*time.Second)
 	if err != nil {
 		return "", false
 	}
@@ -425,7 +424,7 @@ func RtspBruteForceUrlAuth(info *common.HostInfo) (string, bool) {
 						brutePath := strings.Replace(path, "admin", c.user, 1)
 						brutePath = strings.Replace(brutePath, "password=", "password="+c.pass, 1)
 
-						conn2, err := net.DialTimeout("tcp", realhost, time.Duration(RtspTimeout)*time.Second)
+						conn2, err := common.WrapperTcpWithTimeout("tcp", realhost, time.Duration(RtspTimeout)*time.Second)
 						if err != nil {
 							continue
 						}
@@ -495,7 +494,7 @@ func RtspBruteForce(info *common.HostInfo, path string, user string, pass string
 func RtspBruteForceBasic(info *common.HostInfo, path string, user string, pass string) (bool, error) {
 	realhost := fmt.Sprintf("%s:%v", info.Host, info.Ports)
 
-	conn, err := net.DialTimeout("tcp", realhost, time.Duration(RtspTimeout)*time.Second)
+	conn, err := common.WrapperTcpWithTimeout("tcp", realhost, time.Duration(RtspTimeout)*time.Second)
 	if err != nil {
 		return false, err
 	}
@@ -543,7 +542,7 @@ func RtspBruteForceDigest(info *common.HostInfo, path string, user string, pass 
 	realhost := fmt.Sprintf("%s:%v", info.Host, info.Ports)
 
 	// 第一步：获取nonce和realm
-	conn, err := net.DialTimeout("tcp", realhost, time.Duration(RtspTimeout)*time.Second)
+	conn, err := common.WrapperTcpWithTimeout("tcp", realhost, time.Duration(RtspTimeout)*time.Second)
 	if err != nil {
 		return false, err
 	}
@@ -579,7 +578,7 @@ func RtspBruteForceDigest(info *common.HostInfo, path string, user string, pass 
 	}
 
 	// 第二步：发送带Digest认证的请求
-	conn2, err := net.DialTimeout("tcp", realhost, time.Duration(RtspTimeout)*time.Second)
+	conn2, err := common.WrapperTcpWithTimeout("tcp", realhost, time.Duration(RtspTimeout)*time.Second)
 	if err != nil {
 		return false, err
 	}

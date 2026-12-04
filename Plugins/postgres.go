@@ -2,7 +2,6 @@ package Plugins
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	_ "github.com/lib/pq"
 	"github.com/shadow1ng/fscan/common"
@@ -106,7 +105,7 @@ func PostgresConn(info *common.HostInfo, user string, pass string) (flag bool, e
 	flag = false
 	Host, Port, Username, Password := info.Host, info.Ports, user, pass
 	dataSourceName := fmt.Sprintf("postgres://%v:%v@%v:%v/%v?sslmode=%v&connect_timeout=%v", Username, Password, Host, Port, "postgres", "disable", common.BruteTimeout2)
-	db, err := sql.Open("postgres", dataSourceName)
+	db, err := openSQL("postgres", dataSourceName)
 	if err == nil {
 		db.SetConnMaxLifetime(time.Duration(common.BruteTimeout2) * time.Second)
 		defer db.Close()

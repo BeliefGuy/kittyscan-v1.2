@@ -9,6 +9,14 @@ import (
 )
 
 func SnmpScan(info *common.HostInfo) (tmperr error) {
+	// UDP 爆破无法经 SOCKS5 转发：代理下直接跳过并说明原因（否则直连内网
+	// 目标必然超时，看起来像"爆破失败"）。扫描器侧的 UDP 候选派发同样会跳过，
+	// 这里兜底 -m snmp / -hf ip:161 这类直接派发的路径。
+	if common.Socks5Proxy != "" {
+		fmt.Printf("[-] socks5 代理下跳过 SNMP 爆破 %v:%v（SOCKS5 需 UDP ASSOCIATE，暂不支持）\n",
+			info.Host, info.Ports)
+		return
+	}
 	if common.IsBrute {
 		return
 	}
@@ -123,6 +131,11 @@ func SnmpScan(info *common.HostInfo) (tmperr error) {
 // 静默丢弃）且真实团体名字典前 3 之外时探针不中；即便强行走爆破，也会被
 // ErrJudge 连续 3 次超时停掉，同样到不了那个团体名。
 func SnmpProbe(host, port string, timeout time.Duration) bool {
+	// UDP 无法经 SOCKS5 转发（x/net/proxy 无 UDP ASSOCIATE），代理下不探测：
+	// 否则本机直连内网目标必然超时，被误判成"没有 SNMP"。
+	if common.Socks5Proxy != "" {
+		return false
+	}
 	comms := common.Userdict["snmp"]
 	if len(comms) == 0 {
 		comms = []string{"public"}

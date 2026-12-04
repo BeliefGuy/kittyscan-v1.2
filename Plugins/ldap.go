@@ -266,11 +266,23 @@ func LdapAnonEnum(info *common.HostInfo) {
 	var err error
 	if info.Ports == "636" {
 		// LDAPS 走 TLS；扫描场景证书多为自签名，跳过校验才能连上。
-		// 用 DialWithDialer 而不是 tls.Dial：前者带拨号超时，否则对端半开连接时握手会挂死。
-		conn, err = tls.DialWithDialer(&net.Dialer{Timeout: timeout}, "tcp", addr,
-			&tls.Config{InsecureSkipVerify: true})
+		// 不能用 tls.DialWithDialer（它只吃 *net.Dialer，代理拨号注入不进去）：
+		// 先用统一拨号层建 TCP（socks5 时代理、否则直连），再做 TLS 握手，
+		// 并像 DialWithDialer 一样给握手设 deadline，否则对端半开连接时会挂死。
+		raw, derr := common.WrapperTcpWithTimeout("tcp", addr, timeout)
+		if derr != nil {
+			return
+		}
+		_ = raw.SetDeadline(time.Now().Add(timeout))
+		tc := tls.Client(raw, &tls.Config{InsecureSkipVerify: true})
+		if herr := tc.Handshake(); herr != nil {
+			_ = raw.Close()
+			return
+		}
+		_ = raw.SetDeadline(time.Time{}) // 握手完成清掉 deadline，后续读写交给调用方
+		conn = tc
 	} else {
-		conn, err = net.DialTimeout("tcp", addr, timeout)
+		conn, err = common.WrapperTcpWithTimeout("tcp", addr, timeout)
 	}
 	if err != nil {
 		return // 连不上：静默（不是漏洞，不打印错误）

@@ -201,30 +201,46 @@ func Scan(info common.HostInfo) {
 			//   · -pn 排除已在 common.UDPCandidates 内生效；与 TCP 结果、-hf 的
 			//     ip:port 目标都按 dispatched 去重。
 			if cands := common.UDPCandidates(); len(cands) > 0 {
-				explicit := common.UserRequestedPorts()
-				probeTimeout := time.Duration(common.Timeout) * time.Second / 12
-				if probeTimeout < 150*time.Millisecond {
-					probeTimeout = 150 * time.Millisecond
-				}
-				for _, h := range Hosts {
-					budget := common.UDPProbeBudget
+				if common.Socks5Proxy != "" {
+					// socks5 代理下 UDP 无法转发（x/net/proxy 不实现 UDP ASSOCIATE）：
+					// 跳过并明说，否则每个候选都从本机直连超时，会被误判成"目标没开"。
+					// 显式指定端口的 UDP 探测也一并跳过（同样无法经代理探测）。
+					var udp []string
 					for _, p := range cands {
-						if !common.UDPPorts[p] {
-							if !explicit || budget <= 0 {
+						if common.UDPPorts[p] {
+							udp = append(udp, strconv.Itoa(p))
+						}
+					}
+					if len(udp) > 0 {
+						fmt.Printf("[-] socks5 代理下跳过 UDP 服务探测（SOCKS5 需 UDP ASSOCIATE，暂不支持）: %s\n",
+							strings.Join(udp, ","))
+					}
+				} else {
+					explicit := common.UserRequestedPorts()
+					probeTimeout := time.Duration(common.Timeout) * time.Second / 12
+					if probeTimeout < 150*time.Millisecond {
+						probeTimeout = 150 * time.Millisecond
+					}
+					for _, h := range Hosts {
+						budget := common.UDPProbeBudget
+						for _, p := range cands {
+							if !common.UDPPorts[p] {
+								if !explicit || budget <= 0 {
+									continue
+								}
+								budget--
+							}
+							addr := fmt.Sprintf("%v:%v", h, p)
+							if _, ok := dispatched[addr]; ok {
 								continue
 							}
-							budget--
+							if !SnmpProbe(h, strconv.Itoa(p), probeTimeout) {
+								continue // 探针未命中：不派发、不声称开放
+							}
+							dispatched[addr] = struct{}{}
+							udpDispatchTargets.Store(addr, struct{}{})
+							onPortFound(addr)
 						}
-						addr := fmt.Sprintf("%v:%v", h, p)
-						if _, ok := dispatched[addr]; ok {
-							continue
-						}
-						if !SnmpProbe(h, strconv.Itoa(p), probeTimeout) {
-							continue // 探针未命中：不派发、不声称开放
-						}
-						dispatched[addr] = struct{}{}
-						udpDispatchTargets.Store(addr, struct{}{})
-						onPortFound(addr)
 					}
 				}
 			}

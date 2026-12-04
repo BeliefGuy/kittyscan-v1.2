@@ -1,7 +1,6 @@
 package Plugins
 
 import (
-	"database/sql"
 	"fmt"
 	_ "github.com/denisenkom/go-mssqldb"
 	"github.com/shadow1ng/fscan/common"
@@ -105,7 +104,7 @@ func MssqlConn(info *common.HostInfo, user string, pass string) (flag bool, err 
 	flag = false
 	Host, Port, Username, Password := info.Host, info.Ports, user, pass
 	dataSourceName := fmt.Sprintf("server=%s;user id=%s;password=%s;port=%v;encrypt=disable;connection timeout=%v", Host, Username, Password, Port, common.BruteTimeout2)
-	db, err := sql.Open("mssql", dataSourceName)
+	db, err := openSQL("mssql", dataSourceName)
 	if err == nil {
 		db.SetConnMaxLifetime(time.Duration(common.BruteTimeout2) * time.Second)
 		db.SetConnMaxIdleTime(time.Duration(common.BruteTimeout2) * time.Second)

@@ -46,7 +46,7 @@ func Flag(Info *HostInfo) {
 	flag.StringVar(&Outputfile, "o", "output.txt", "输出文件名，.html/.htm 输出结构化HTML报告，例如: -o output.txt 或 -o report.html")
 	flag.StringVar(&PocPath, "pocpath", "", "自定义POC目录，例如: -pocpath /path/to/pocs")
 	flag.StringVar(&Pocinfo.PocName, "pocname", "", "按名称筛选POC，例如: -pocname weblogic")
-	flag.StringVar(&Proxy, "proxy", "", "设置代理：http://仅HTTP(Web/POC)出口，socks5://全局代理(TCP+Web)，例如: -proxy http://127.0.0.1:8080")
+	flag.StringVar(&Proxy, "proxy", "", "设置代理：http://仅HTTP(Web/POC)出口，socks5://全局代理(全部TCP+Web，自动禁ICMP/SYN，UDP服务跳过)，例如: -proxy http://127.0.0.1:8080")
 	flag.StringVar(&Cookie, "cookie", "", "设置POC请求Cookie，例如: -cookie rememberMe=login")
 	flag.StringVar(&SC, "sc", "", "MS17-010执行Shellcode，例如: -sc add")
 	flag.StringVar(&Hash, "hash", "", "SMB NTLM Hash，例如: -hash aad3b435b51404eeaad3b435b51404ee")
@@ -122,7 +122,7 @@ func FlagEn(Info *HostInfo) {
 	flag.StringVar(&Outputfile, "o", "output.txt", "Output file; .html/.htm writes a structured HTML report, e.g.: -o output.txt or -o report.html")
 	flag.StringVar(&PocPath, "pocpath", "", "poc file path, e.g.: -pocpath /path/to/pocs")
 	flag.StringVar(&Pocinfo.PocName, "pocname", "", "use the pocs these contain pocname, e.g.: -pocname weblogic")
-	flag.StringVar(&Proxy, "proxy", "", "set proxy: http:// for web/poc only, socks5:// for global (tcp+web), e.g.: -proxy http://127.0.0.1:8080")
+	flag.StringVar(&Proxy, "proxy", "", "set proxy: http:// for web/poc only, socks5:// for global (all TCP + web, ICMP/SYN auto-disabled, UDP services skipped), e.g.: -proxy http://127.0.0.1:8080")
 	flag.StringVar(&Cookie, "cookie", "", "set poc cookie, e.g.: -cookie rememberMe=login")
 	flag.StringVar(&SC, "sc", "", "ms17 shellcode, e.g.: -sc add")
 	flag.StringVar(&Hash, "hash", "", "hash, e.g.: -hash aad3b435b51404eeaad3b435b51404ee")
@@ -239,7 +239,7 @@ Web扫描:
                 例: -cookie rememberMe=login
   -proxy string   设置代理（按协议区分作用域，原 -socks5 已并入本参数）
                 http://   → 仅 HTTP(Web/POC) 出口，端口/爆破等TCP流量直连
-                socks5:// → 全局代理，所有TCP拨号(端口/服务/爆破)与Web/POC请求均走代理(自动跳过ICMP探测)
+                socks5:// → 全局代理，所有TCP拨号(端口扫描/服务识别/爆破)与Web/POC请求均走代理；自动禁用ICMP探测与SYN半连接(裸包无法走代理)，UDP服务(SNMP/NetBIOS-137)跳过并提示
                 例: -proxy http://127.0.0.1:8080
                 例: -proxy socks5://127.0.0.1:1080
                 例: -proxy 127.0.0.1:8080    (默认HTTP)
@@ -394,7 +394,7 @@ Web Scan:
                 e.g.: -cookie rememberMe=login
   -proxy string   Set proxy (scope depends on scheme; former -socks5 merged into this flag)
                 http://   -> HTTP(Web/POC) egress only; port scan/brute TCP traffic stays direct
-                socks5:// -> global proxy; all TCP dials (ports/services/brute) and web/poc requests go through it (ICMP probe auto-disabled)
+                socks5:// -> global proxy; all TCP dials (port scan / service identification / brute) and web/poc requests go through it; ICMP probe and SYN scan auto-disabled (raw packets cannot be proxied), UDP services (SNMP/NetBIOS-137) skipped with a notice
                 e.g.: -proxy http://127.0.0.1:8080
                 e.g.: -proxy socks5://127.0.0.1:1080
                 e.g.: -proxy 127.0.0.1:8080    (default HTTP)

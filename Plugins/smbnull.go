@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"github.com/hirochachacha/go-smb2"
 	"github.com/shadow1ng/fscan/common"
-	"net"
 	"strings"
 	"time"
 )
@@ -41,7 +40,7 @@ func SmbNullEnum(info *common.HostInfo) {
 // 返回 (共享名列表, 是否成功完成枚举)。
 // 每一步失败都静默返回 (nil, false)：不打印错误、不 panic、连接/会话一定关闭。
 func smbNullShares(info *common.HostInfo, user string) ([]string, bool) {
-	conn, err := net.DialTimeout("tcp", fmt.Sprintf("%v:445", info.Host),
+	conn, err := common.WrapperTcpWithTimeout("tcp", fmt.Sprintf("%v:445", info.Host),
 		time.Duration(common.Timeout)*time.Second)
 	if err != nil {
 		return nil, false // 连不上：静默

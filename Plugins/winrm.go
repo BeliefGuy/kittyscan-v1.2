@@ -305,8 +305,9 @@ func (p *winrmConnPin) DialContext(ctx context.Context, network, addr string) (n
 		_ = p.conn.Close()
 		p.conn = nil
 	}
-	d := net.Dialer{Timeout: p.timeout}
-	c, err := d.DialContext(ctx, network, addr)
+	// 走统一拨号层：winrm 自建 Transport（连接 pin）不经过 http.DefaultTransport，
+	// 只有这里改了才不会在 socks5 代理下绕过；无代理时与原生 DialContext 行为一致。
+	c, err := common.WrapperTcpWithTimeoutCtx(ctx, network, addr, p.timeout)
 	if err != nil {
 		return nil, err
 	}

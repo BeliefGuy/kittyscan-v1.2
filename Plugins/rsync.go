@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"github.com/shadow1ng/fscan/common"
 	"golang.org/x/crypto/md4"
-	"net"
 	"strings"
 	"sync"
 	"time"
@@ -112,7 +111,7 @@ func RsyncScan(info *common.HostInfo) (tmperr error) {
 func RsyncUnauth(info *common.HostInfo) (flag bool, err error) {
 	flag = false
 	realhost := fmt.Sprintf("%s:%v", info.Host, info.Ports)
-	conn, err := net.DialTimeout("tcp", realhost, time.Duration(common.BruteTimeout2)*time.Second)
+	conn, err := common.WrapperTcpWithTimeout("tcp", realhost, time.Duration(common.BruteTimeout2)*time.Second)
 	if err != nil {
 		return
 	}
@@ -197,7 +196,7 @@ func RsyncUnauth(info *common.HostInfo) (flag bool, err error) {
 // （"@RSYNCD: OK"=开放；AUTHREQD=需口令认证；@ERROR=不可用/拒绝）。
 // 读循环有次数上限且受 deadline 约束，不会卡死。
 func rsyncModuleOpen(realhost, module string) (open bool, err error) {
-	conn, err := net.DialTimeout("tcp", realhost, time.Duration(common.BruteTimeout2)*time.Second)
+	conn, err := common.WrapperTcpWithTimeout("tcp", realhost, time.Duration(common.BruteTimeout2)*time.Second)
 	if err != nil {
 		return false, err
 	}
@@ -235,7 +234,7 @@ func rsyncModuleOpen(realhost, module string) (open bool, err error) {
 func RsyncConn(info *common.HostInfo, user string, pass string) (flag bool, err error) {
 	flag = false
 	realhost := fmt.Sprintf("%s:%v", info.Host, info.Ports)
-	conn, err := net.DialTimeout("tcp", realhost, time.Duration(common.BruteTimeout2)*time.Second)
+	conn, err := common.WrapperTcpWithTimeout("tcp", realhost, time.Duration(common.BruteTimeout2)*time.Second)
 	if err != nil {
 		return
 	}

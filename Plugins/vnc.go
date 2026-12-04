@@ -121,7 +121,7 @@ func VncScan(info *common.HostInfo) (tmperr error) {
 func VncConn(info *common.HostInfo, pass string) (flag bool, err error) {
 	flag = false
 	realhost := fmt.Sprintf("%s:%v", info.Host, info.Ports)
-	conn, err := net.DialTimeout("tcp", realhost, time.Duration(common.BruteTimeout2)*time.Second)
+	conn, err := common.WrapperTcpWithTimeout("tcp", realhost, time.Duration(common.BruteTimeout2)*time.Second)
 	if err != nil {
 		return
 	}

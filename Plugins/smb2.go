@@ -3,7 +3,6 @@ package Plugins
 import (
 	"fmt"
 	"github.com/shadow1ng/fscan/common"
-	"net"
 	"os"
 	"strings"
 	"sync"
@@ -161,7 +160,7 @@ func smb2Brute(info *common.HostInfo) (tmperr error) {
 }
 
 func Smb2Con(info *common.HostInfo, user string, pass string, hash []byte, hasprint bool) (flag bool, err error, flag2 bool) {
-	conn, err := net.DialTimeout("tcp", info.Host+":445", time.Duration(common.Timeout)*time.Second)
+	conn, err := common.WrapperTcpWithTimeout("tcp", info.Host+":445", time.Duration(common.Timeout)*time.Second)
 	if err != nil {
 		return
 	}

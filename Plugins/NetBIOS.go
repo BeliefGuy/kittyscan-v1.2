@@ -91,6 +91,12 @@ func NetBIOS1(info *common.HostInfo) (netbios NetBiosInfo, err error) {
 func GetNbnsname(info *common.HostInfo) (netbios NetBiosInfo, err error) {
 	senddata1 := []byte{102, 102, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 32, 67, 75, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 0, 0, 33, 0, 1}
 	//senddata1 := []byte("ff\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00 CKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\x00\x00!\x00\x01")
+	// UDP 无法经 SOCKS5 转发（x/net/proxy 无 UDP ASSOCIATE）：代理模式下直接
+	// 跳过，否则本机直连内网目标必然超时，被误判成"目标不开"。TCP139 部分
+	// 走 WrapperTCP，代理下照常工作。
+	if common.Socks5Proxy != "" {
+		return
+	}
 	realhost := fmt.Sprintf("%s:137", info.Host)
 	conn, err := net.DialTimeout("udp", realhost, time.Duration(common.Timeout)*time.Second)
 	if err != nil {

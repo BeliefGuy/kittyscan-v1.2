@@ -1,7 +1,6 @@
 package Plugins
 
 import (
-	"database/sql"
 	"fmt"
 	_ "github.com/go-sql-driver/mysql"
 	"github.com/shadow1ng/fscan/common"
@@ -105,7 +104,7 @@ func MysqlConn(info *common.HostInfo, user string, pass string) (flag bool, err 
 	flag = false
 	Host, Port, Username, Password := info.Host, info.Ports, user, pass
 	dataSourceName := fmt.Sprintf("%v:%v@tcp(%v:%v)/mysql?charset=utf8&timeout=%v&readTimeout=%v&writeTimeout=%v", Username, Password, Host, Port, time.Duration(common.BruteTimeout2)*time.Second, time.Duration(common.BruteTimeout2)*time.Second, time.Duration(common.BruteTimeout2)*time.Second)
-	db, err := sql.Open("mysql", dataSourceName)
+	db, err := openSQL("mysql", dataSourceName)
 	if err == nil {
 		db.SetConnMaxLifetime(time.Duration(common.BruteTimeout2) * time.Second)
 		db.SetConnMaxIdleTime(time.Duration(common.BruteTimeout2) * time.Second)

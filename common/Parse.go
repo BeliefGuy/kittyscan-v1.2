@@ -359,6 +359,22 @@ func ParseInput(Info *HostInfo) {
 		if strings.HasPrefix(Proxy, "socks5://") {
 			Socks5Proxy = Proxy
 			NoPing = true // SOCKS5 链路上 ICMP 不可用, 与原 -socks5 行为一致
+			// SYN 半连接是裸包直发网卡, 无法经 SOCKS5 转发。不禁用的话, 默认
+			// "SYN 优先"模式(scanner.go 的 !TcpScan 分支)会绕过代理直连目标:
+			// 内网目标不可达 → alive ports 0 整轮空扫, 且代理外泄漏裸 SYN 包。
+			// 这里强制 TCP Connect, 所有拨号统一走 WrapperTCP → SOCKS5。
+			if !TcpScan {
+				TcpScan = true
+				if !Silent {
+					fmt.Println("[-] socks5 代理下禁用 SYN 半连接(裸包无法走代理)，已回退 TCP Connect")
+				}
+			}
+			// 自建 &http.Client{}(Transport==nil) 的插件走 http.DefaultTransport,
+			// 一并挂上 SOCKS5, 否则这些 HTTP 流量绕过代理(见 proxy.go 注释)。
+			if err := EnableGlobalHTTPProxy(); err != nil {
+				fmt.Println("Proxy http transport error:", err)
+				os.Exit(1) // L2: 用法错误 → 退出码 1
+			}
 		} else if strings.HasPrefix(Proxy, "socks") {
 			// 底层 Socks5Dailer 只认 socks5 方案, socks:// 等提前拦掉,
 			// 否则要到拨号阶段才报 "Only support socks5"。
@@ -368,7 +384,7 @@ func ParseInput(Info *HostInfo) {
 		// L1: 状态回显受 -silent 控制; 上方解析错误提示保持可见
 		if !Silent {
 			if Socks5Proxy != "" {
-				fmt.Printf("Proxy: %s (全局代理: 端口/服务/爆破 + Web/POC)\n", Proxy)
+				fmt.Printf("Proxy: %s (全局代理: 端口/服务/爆破 + Web/POC; ICMP/SYN 已禁用, UDP 服务跳过)\n", Proxy)
 			} else {
 				fmt.Printf("Proxy: %s (仅HTTP出口: Web/POC)\n", Proxy)
 			}
